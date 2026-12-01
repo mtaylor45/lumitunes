@@ -16,6 +16,12 @@ Files:
 - `docs/sprints/budget.json`: owner-controlled usage policy. Re-read it at every gate.
 - `docs/sprints/HUMAN_CHECKS.md`: items needing real hardware, accounts or owner decisions
 
+**If the `lt-*` agent types aren't registered in this session** (for example because the agent
+files arrived by a merge after the session started), dispatch `general-purpose` instead. Use the
+role file's body (`.claude/agents/<role>.md`, below the frontmatter) followed by the task brief
+as the prompt, and pass the chosen `model`. The role prompts and model selection are the same
+either way.
+
 ## 0. Find where you are
 
 1. Read `state.json`. If `pausedReason` is set and the owner hasn't cleared it, report it and
