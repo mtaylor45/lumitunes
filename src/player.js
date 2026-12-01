@@ -1,0 +1,246 @@
+import { EventEmitter } from 'node:events';
+import { Renderer } from './upnp/soap.js';
+
+const POLL_MS = 1000;
+
+/**
+ * Play queue + transport state for one output (a DLNA renderer or the raw-PCM stream).
+ * Replaces the original app's counter-based auto-advance with real transport polling.
+ */
+export class Player extends EventEmitter {
+  constructor({ resolveTrack, pcm }) {
+    super();
+    this.resolveTrack = resolveTrack; // (queueItem) => {url, art, ...}
+    this.pcm = pcm;
+    this.renderer = null;
+    this.output = null; // {kind:'dlna'|'pcm', id, name}
+    this.queue = [];
+    this.index = -1;
+    this.status = 'stopped'; // stopped | loading | playing | paused
+    this.position = 0;
+    this.duration = 0;
+    this.volume = 30;
+    this.mode = 'repeat-all'; // once | repeat-all | repeat-one | shuffle
+    this.lastError = null;
+    this.seenPlaying = false;
+    this.userStopped = true;
+    this.ramp = null;
+    this.busy = false;
+    this.pollTimer = setInterval(() => this.#poll().catch(() => {}), POLL_MS);
+    pcm?.on('ended', () => this.#advance(false));
+  }
+
+  snapshot() {
+    return {
+      output: this.output, queue: this.queue, index: this.index, status: this.status,
+      position: Math.round(this.position), duration: Math.round(this.duration),
+      volume: this.volume, mode: this.mode, lastError: this.lastError,
+      current: this.queue[this.index] ?? null,
+    };
+  }
+
+  #changed() { this.emit('change'); }
+  #fail(e) { this.lastError = e?.message || String(e); this.#changed(); }
+
+  async setOutput(desc) {
+    if (this.status !== 'stopped') await this.stop().catch(() => {});
+    if (desc === 'pcm') {
+      this.renderer = null;
+      this.output = { kind: 'pcm', id: 'pcm', name: 'LiteTunes direct stream (experimental)' };
+    } else if (desc) {
+      this.renderer = new Renderer(desc);
+      this.output = { kind: 'dlna', id: desc.id, name: desc.name };
+      try { const v = await this.renderer.getVolume(); if (Number.isFinite(v)) this.volume = v; } catch { /* ignore */ }
+    } else {
+      this.renderer = null;
+      this.output = null;
+    }
+    this.#changed();
+  }
+
+  setQueue(items, { startIndex = 0, play = true } = {}) {
+    this.queue = items.map((it, i) => ({ ...it, key: `${Date.now().toString(36)}-${i}` }));
+    if (this.mode === 'shuffle' && play && startIndex === -1) startIndex = Math.floor(Math.random() * this.queue.length);
+    this.index = this.queue.length ? Math.max(0, startIndex) : -1;
+    this.#changed();
+    return play && this.index >= 0 ? this.playIndex(this.index) : Promise.resolve();
+  }
+
+  enqueue(items) {
+    this.queue.push(...items.map((it, i) => ({ ...it, key: `${Date.now().toString(36)}-q${i}` })));
+    if (this.index < 0 && this.queue.length) this.index = 0;
+    this.#changed();
+  }
+
+  removeAt(i) {
+    if (i < 0 || i >= this.queue.length) return;
+    this.queue.splice(i, 1);
+    if (i < this.index) this.index--;
+    else if (i === this.index) this.index = Math.min(this.index, this.queue.length - 1);
+    this.#changed();
+  }
+
+  #requireOutput() {
+    if (!this.output) throw new Error('No speaker selected. Open Music → Output to pick one.');
+  }
+
+  async playIndex(i) {
+    this.#requireOutput();
+    if (i < 0 || i >= this.queue.length) return;
+    this.index = i;
+    const track = this.resolveTrack(this.queue[i]);
+    Object.assign(this, { status: 'loading', position: 0, duration: track.duration || 0, lastError: null, seenPlaying: false, userStopped: false });
+    this.#changed();
+    this.busy = true;
+    try {
+      if (this.output.kind === 'pcm') {
+        await this.pcm.play(track.file || track.url, { sampleRate: track.sampleRate || 44100 });
+      } else {
+        // Same sequence as the original app: Stop → SetAVTransportURI → Play.
+        await this.renderer.stop().catch(() => {});
+        await this.renderer.setUri(track);
+        await this.renderer.play();
+      }
+      this.status = 'playing';
+      this.startedAt = Date.now();
+    } catch (e) {
+      this.status = 'stopped';
+      this.#fail(e);
+      throw e;
+    } finally {
+      this.busy = false;
+    }
+    this.#changed();
+  }
+
+  async play() {
+    if (this.status === 'paused') return this.resume();
+    if (this.index < 0 && this.queue.length) this.index = 0;
+    return this.playIndex(this.index);
+  }
+
+  async pause() {
+    this.#requireOutput();
+    if (this.output.kind === 'pcm') await this.pcm.pause(); else await this.renderer.pause();
+    this.status = 'paused';
+    this.#changed();
+  }
+
+  async resume() {
+    this.#requireOutput();
+    if (this.output.kind === 'pcm') {
+      const track = this.resolveTrack(this.queue[this.index]);
+      await this.pcm.play(track.file || track.url, { seek: this.pcm.offset, sampleRate: track.sampleRate || 44100 });
+    } else await this.renderer.play();
+    this.status = 'playing';
+    this.userStopped = false;
+    this.#changed();
+  }
+
+  toggle() { return this.status === 'playing' ? this.pause() : this.play(); }
+
+  async stop() {
+    this.userStopped = true;
+    this.cancelRamp();
+    if (this.output?.kind === 'pcm') await this.pcm.stop();
+    else if (this.renderer) await this.renderer.stop();
+    this.status = 'stopped';
+    this.position = 0;
+    this.#changed();
+  }
+
+  #nextIndex(manual) {
+    const n = this.queue.length;
+    if (!n) return -1;
+    if (this.mode === 'repeat-one' && !manual) return this.index;
+    if (this.mode === 'shuffle') {
+      if (n === 1) return 0;
+      let j;
+      do { j = Math.floor(Math.random() * n); } while (j === this.index);
+      return j;
+    }
+    const j = this.index + 1;
+    if (j < n) return j;
+    return this.mode === 'once' && !manual ? -1 : 0;
+  }
+
+  next() { const j = this.#nextIndex(true); return j >= 0 ? this.playIndex(j) : this.stop(); }
+
+  prev() {
+    if (this.position > 5) return this.seek(0);
+    const n = this.queue.length;
+    return n ? this.playIndex((this.index - 1 + n) % n) : Promise.resolve();
+  }
+
+  async #advance(manual) {
+    const j = this.#nextIndex(manual);
+    if (j < 0) { this.status = 'stopped'; this.userStopped = true; this.#changed(); return; }
+    await this.playIndex(j).catch(() => {});
+  }
+
+  async seek(seconds) {
+    this.#requireOutput();
+    const s = Math.max(0, Number(seconds) || 0);
+    if (this.output.kind === 'pcm') {
+      const track = this.resolveTrack(this.queue[this.index]);
+      await this.pcm.play(track.file || track.url, { seek: s, sampleRate: track.sampleRate || 44100 });
+    } else await this.renderer.seek(s);
+    this.position = s;
+    this.#changed();
+  }
+
+  async setVolume(v) {
+    this.volume = Math.round(Math.min(100, Math.max(0, Number(v))));
+    this.#changed();
+    if (this.renderer) await this.renderer.setVolume(this.volume);
+  }
+
+  setMode(mode) {
+    if (!['once', 'repeat-all', 'repeat-one', 'shuffle'].includes(mode)) throw new Error('bad mode');
+    this.mode = mode;
+    this.#changed();
+  }
+
+  /** Gradually change volume (wake-up / fall-asleep). */
+  rampVolume(to, ms) {
+    this.cancelRamp();
+    const from = this.volume;
+    const steps = Math.max(1, Math.min(200, Math.round(ms / 3000)));
+    let k = 0;
+    this.ramp = setInterval(() => {
+      k++;
+      this.setVolume(from + ((to - from) * k) / steps).catch(() => {});
+      if (k >= steps) this.cancelRamp();
+    }, ms / steps);
+  }
+
+  cancelRamp() { clearInterval(this.ramp); this.ramp = null; }
+
+  async #poll() {
+    if (this.busy) return;
+    if (this.output?.kind === 'pcm') {
+      if (this.status === 'playing') this.position = this.pcm.position;
+      return;
+    }
+    if (!this.renderer || this.status === 'stopped' && this.userStopped) return;
+    const [state, pos] = await Promise.all([this.renderer.transportState(), this.renderer.position()]);
+    this.position = pos.position;
+    if (pos.duration) this.duration = pos.duration;
+    if (state === 'PLAYING') { this.seenPlaying = true; this.status = 'playing'; }
+    else if (state === 'PAUSED_PLAYBACK') this.status = 'paused';
+    else if ((state === 'STOPPED' || state === 'NO_MEDIA_PRESENT') && this.seenPlaying && !this.userStopped) {
+      this.seenPlaying = false;
+      await this.#advance(false);
+      return;
+    }
+    // Clients interpolate position locally, so only broadcast real changes (plus a periodic resync).
+    const sig = `${this.status}|${Math.round(this.duration)}|${this.index}`;
+    if (sig !== this.lastSig || Date.now() - (this.lastEmit || 0) > 10000) {
+      this.lastSig = sig;
+      this.lastEmit = Date.now();
+      this.#changed();
+    }
+  }
+
+  dispose() { clearInterval(this.pollTimer); this.cancelRamp(); }
+}

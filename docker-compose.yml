@@ -1,0 +1,29 @@
+services:
+  lumitunes:
+    build: .
+    image: lumitunes:latest
+    container_name: lumitunes
+    # Host networking is required: SSDP/DLNA discovery uses multicast, and the speaker
+    # must be able to fetch music from this container by its LAN IP.
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      - PORT=8080
+      - TZ=America/New_York          # schedules run in this time zone
+      # - LUMITUNES_TOKEN=change-me   # optional: require ?token=… / Bearer token for the API
+    volumes:
+      - ./data:/data                 # settings, scenes, schedules
+      - /path/to/your/music:/music:ro
+
+  # Optional: a fake LiteTunes to try the app without hardware.
+  #   docker compose --profile demo up
+  # then set Settings → Device IP to 127.0.0.1, UDP port 58899, local port 58900, PCM port 58898.
+  simulator:
+    profiles: ["demo"]
+    image: lumitunes:latest
+    network_mode: host
+    environment:
+      - SIM_UDP=58899
+      - SIM_TCP=58898
+      - SIM_HTTP=49152
+    command: ["node", "sim/simulator.js"]

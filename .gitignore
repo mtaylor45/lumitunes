@@ -1,0 +1,19 @@
+node_modules/
+data/
+music/
+*.log
+.env
+
+# Local session material: never publish
+_import/
+lumitunes.tar.gz
+HANDOFF.md
+launch.sh
+launch.ps1
+
+# Vendor material: never commit (see CONTRIBUTING.md)
+*.apk
+*.xapk
+*.dex
+jadx*/
+decompiled/
