@@ -1,6 +1,6 @@
 # Lumitunes
 
-[![CI](https://github.com/OWNER/lumitunes/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/lumitunes/actions/workflows/ci.yml)
+[![CI](https://github.com/mtaylor45/lumitunes/actions/workflows/ci.yml/badge.svg)](https://github.com/mtaylor45/lumitunes/actions/workflows/ci.yml)
 
 A self-hosted, open-source replacement for the **Sylvania LiteTunes** Android app. Lumitunes
 runs in Docker and serves a mobile-first web app (installable as a PWA) that controls the
@@ -35,7 +35,7 @@ length, internet radio, DLNA library browsing and a real play queue.
 ## Quick start
 
 ```bash
-git clone https://github.com/OWNER/lumitunes.git && cd lumitunes
+git clone https://github.com/mtaylor45/lumitunes.git && cd lumitunes
 # edit docker-compose.yml: point /music at your music folder and set TZ
 docker compose up -d --build
 ```
@@ -43,7 +43,7 @@ docker compose up -d --build
 Open `http://<server-ip>:8080` on your phone and use **Add to Home Screen** to install it.
 
 Prefer a prebuilt image? Replace `build: .` in `docker-compose.yml` with
-`image: ghcr.io/OWNER/lumitunes:latest` (published for each release tag).
+`image: ghcr.io/mtaylor45/lumitunes:latest` (published for each release tag).
 
 ### Networking: please read
 

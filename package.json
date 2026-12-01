@@ -5,7 +5,17 @@
   "type": "module",
   "main": "src/server.js",
   "license": "MIT",
-  "engines": { "node": ">=20" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mtaylor45/lumitunes.git"
+  },
+  "homepage": "https://github.com/mtaylor45/lumitunes#readme",
+  "bugs": {
+    "url": "https://github.com/mtaylor45/lumitunes/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node src/server.js",
     "sim": "node sim/simulator.js",

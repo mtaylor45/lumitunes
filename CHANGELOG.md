@@ -33,5 +33,5 @@ LiteTunes hardware.
 - Renamed from the pre-release name *Lumitune*. The old `lumitune.json` data file and
   `LUMITUNE_TOKEN` variable are still read.
 
-[Unreleased]: https://github.com/OWNER/lumitunes/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/OWNER/lumitunes/releases/tag/v0.1.0
+[Unreleased]: https://github.com/mtaylor45/lumitunes/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/mtaylor45/lumitunes/releases/tag/v0.1.0
