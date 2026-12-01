@@ -11,7 +11,9 @@ This plan covers two things:
    modular, interactive holiday display, mainly for Christmas and Halloween. The physical
    layout of such a display changes from one season to the next.
 
-Part C is the phased delivery schedule, and Part D lists risks and open questions.
+Part C is the phased delivery schedule, and Part D lists risks and open questions. The
+phases are split into 14 sprints, each with its own sub-agent roster, in
+[sprints/SPRINTS.md](sprints/SPRINTS.md).
 
 ---
 
