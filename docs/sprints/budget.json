@@ -1,0 +1,14 @@
+{
+  "_comment": "Owner-controlled overrides. The sprint runner reads live plan-limit status from the session itself; set mode to conserve or paused here to force a stricter mode. maxCostUsdPerSprint: null = no cap.",
+  "mode": "normal",
+  "maxAgentsPerSprint": 14,
+  "maxSprintsPerSession": 2,
+  "conserveParallelism": 1,
+  "opusCriticalSprints": [
+    "S01",
+    "S04",
+    "S08",
+    "S11"
+  ],
+  "maxCostUsdPerSprint": null
+}
