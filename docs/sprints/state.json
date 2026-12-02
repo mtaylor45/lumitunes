@@ -191,7 +191,7 @@
       "completedAt": null,
       "baseCommit": "9e0775029cd8fc262f80c9e20d02790c877d8785",
       "pr": null,
-      "agentDispatches": 6,
+      "agentDispatches": 7,
       "modelLog": [
         {
           "agent": "lt-architect",
@@ -234,6 +234,13 @@
           "planned": "sonnet",
           "chosen": "sonnet",
           "reason": "normal; medium"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B1 store v2 migration",
+          "planned": "sonnet",
+          "chosen": "opus",
+          "reason": "design marks B1 high -> opus"
         }
       ],
       "usageLog": [
@@ -271,6 +278,16 @@
             "rateLimit": "allowed",
             "contextPct": 32,
             "costUsd": 16.73
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:52:50Z",
+          "gate": "lt-backend-dev B1",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 32,
+            "costUsd": 17.9
           },
           "mode": "normal"
         }

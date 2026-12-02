@@ -1,0 +1,58 @@
+// Settings view: device, sockets, music, advanced.
+import { esc, S, api, post, toast } from '../core.js';
+import { icon } from '../icons.js';
+import { registerView, registerActions, registerForm } from '../render.js';
+
+function viewSettings() {
+  const d = S.device;
+  return `<h2>Device</h2>
+    <form class="card stack" data-form="device">
+      <label class="field"><span>Name</span><input type="text" name="name" value="${esc(d.name)}"></label>
+      <div class="grid cols-2">
+        <label class="field"><span>Device IP</span><input type="text" name="host" value="${esc(d.host)}" inputmode="decimal"></label>
+        <label class="field"><span>UDP port</span><input type="number" name="port" value="${d.port}"></label>
+        <label class="field"><span>Local UDP port</span><input type="number" name="localPort" value="${d.localPort}"></label>
+        <label class="field"><span>PCM TCP port</span><input type="number" name="tcpPort" value="${d.tcpPort}"></label>
+      </div>
+      <p class="note">Default is <b>10.10.10.254</b>, the address the speaker uses for its own WiFi network. The server running Lumitunes has to be able to reach it: join that network, or bridge the speaker to your home WiFi.</p>
+      <button class="btn primary" type="submit">Save</button>
+    </form>
+    <h2>Sockets</h2>
+    <div class="card stack">${S.relays.map((r) => `<div class="row"><input type="text" value="${esc(r.name)}" data-relay-name="${r.ch}" aria-label="Socket ${r.ch} name">
+      <button class="switch" role="switch" aria-checked="${r.enabled}" aria-label="Show socket ${r.ch}" data-act="relayEnabled" data-ch="${r.ch}"></button></div>`).join('')}</div>
+    <h2>Music</h2>
+    <div class="card stack">
+      <div class="row between"><div><div style="font-weight:600">Local library</div><div class="muted small">${S.library.count} songs${S.library.scannedAt ? ` · scanned ${new Date(S.library.scannedAt).toLocaleString()}` : ''}</div></div><button class="btn" data-act="rescan">${icon('refresh')} Rescan</button></div>
+      <label class="field"><span>Media URL the speaker uses to reach this server (leave blank to detect it automatically)</span><input type="url" data-setting="publicBaseUrl" value="${esc(S.settings.publicBaseUrl)}" placeholder="${esc(S.settings.baseUrl)}"></label>
+      <button class="btn" data-act="sheet" data-sheet="output">${icon('speaker')} Speakers &amp; outputs</button>
+    </div>
+    <h2>Advanced</h2>
+    <div class="card stack">
+      <div class="row between"><span>Show GPIO controls</span><button class="switch" role="switch" aria-checked="${S.showGpio}" data-act="showGpio" aria-label="Show GPIO"></button></div>
+      ${S.showGpio ? `<div class="grid cols-2">${[14, 16, 22].map((pin) => `<div class="row"><span class="grow">GPIO ${pin}</span><button class="chip" data-act="gpio" data-pin="${pin}" data-v="1">High</button><button class="chip" data-act="gpio" data-pin="${pin}" data-v="0">Low</button></div>`).join('')}</div>` : ''}
+      <form class="row" data-form="raw"><input type="text" name="command" placeholder="FFAA MODE START BB" aria-label="Raw command"><button class="btn" type="submit">Send</button></form>
+      <div class="log" aria-label="Device traffic">${S.traffic.slice().reverse().map((l) => `<div class="${l.dir}">${new Date(l.t).toLocaleTimeString()} ${l.dir === 'tx' ? '→' : '←'} ${esc(l.text)}</div>`).join('') || '<span class="muted">No traffic yet</span>'}</div>
+    </div>
+    <h2>About</h2>
+    <div class="card"><p style="margin:0">Lumitunes is open-source software for Sylvania LiteTunes. It isn't affiliated with Sylvania or Macnie. <a href="/PROTOCOL.md" style="color:var(--c1)">Protocol notes</a></p></div>`;
+}
+
+// Delegated change handler, called from app.js.
+export async function handleChange(el) {
+    if (el.dataset.relayName) await api('PUT', `/api/relay-config/${el.dataset.relayName}`, { name: el.value });
+    if (el.dataset.setting) await api('PUT', '/api/settings', { [el.dataset.setting]: el.value });
+}
+
+registerView('settings', viewSettings);
+registerForm('device', async (f) => {
+      const v = Object.fromEntries(new FormData(f));
+      await api('PUT', '/api/settings', { device: { name: v.name, host: v.host, port: Number(v.port), localPort: Number(v.localPort), tcpPort: Number(v.tcpPort) } });
+      toast('Device settings saved');
+});
+registerForm('raw', async (f) => { const r = await post('/api/raw', { command: f.command.value }); toast(r.reply ? `Reply: ${r.reply}` : 'Sent'); });
+registerActions({
+  relayEnabled: (d) => { const r = S.relays[d.ch - 1]; return api('PUT', `/api/relay-config/${d.ch}`, { enabled: !r.enabled }); },
+  rescan: () => { toast('Rescanning library…'); return post('/api/library/rescan'); },
+  showGpio: () => api('PUT', '/api/settings', { showGpio: !S.showGpio }),
+  gpio: async (d) => { const r = await post('/api/gpio', { pin: Number(d.pin), value: Number(d.v) }); toast(r.reply || 'No reply from device', !r.reply || r.reply.includes('NOK')); },
+});

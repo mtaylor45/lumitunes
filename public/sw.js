@@ -1,6 +1,10 @@
 // App-shell cache: the UI opens offline/instantly; API and media always go to the network.
-const CACHE = 'lumitunes-v1';
-const SHELL = ['/', '/app.css', '/app.js', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png'];
+const CACHE = 'lumitunes-v2';
+const SHELL = [
+  '/', '/app.css', '/app.js', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png',
+  '/js/core.js', '/js/icons.js', '/js/render.js',
+  '/js/views/home.js', '/js/views/light.js', '/js/views/music.js', '/js/views/routines.js', '/js/views/settings.js',
+];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))));
