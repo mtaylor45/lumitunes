@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startSimulator } from '../sim/simulator.js';
+import WebSocket from 'ws';
 import { createServer } from '../src/server.js';
+import * as storeModule from '../src/store.js';
 
 function writeWav(file, seconds) {
   const rate = 8000, n = rate * seconds;
@@ -71,6 +73,8 @@ test('end to end against the simulator', async (t) => {
     await api('POST', '/api/outputs/manual', { location: sim.location });
     assert.ok(await until(async () => (await api('GET', '/api/library')).length === 2));
     await api('POST', '/api/player/mode', { mode: 'repeat-all' });
+    const trackChanges = [];
+    app.hub.on('track-changed', (p) => trackChanges.push(p));
     await api('POST', '/api/player/queue', { library: true });
     const set = sim.renderer.calls.find((c) => c.action === 'SetAVTransportURI');
     assert.match(String(set.args.CurrentURI), /\/media\/[0-9a-f]{16}$/);
@@ -86,6 +90,16 @@ test('end to end against the simulator', async (t) => {
     assert.ok(await until(() => sim.renderer.uri !== firstUri && sim.renderer.state === 'PLAYING', 8000), 'advanced to next track');
     const s = await api('GET', '/api/state');
     assert.equal(s.player.index, 1);
+
+    // The bus saw the first track start, then the auto-advance to the second.
+    assert.ok(trackChanges.length >= 2, `expected >= 2 track-changed events, got ${trackChanges.length}`);
+    assert.equal(trackChanges[0].index, 0);
+    assert.equal(trackChanges[0].previous, null);
+    assert.equal(trackChanges[0].track.source, 'library');
+    assert.equal(typeof trackChanges[0].at, 'number');
+    assert.equal(trackChanges[1].index, 1);
+    assert.equal(trackChanges[1].previous.key, trackChanges[0].track.key);
+    assert.notEqual(trackChanges[1].track.id, trackChanges[0].track.id);
 
     await api('POST', '/api/player/pause');
     assert.equal(sim.renderer.state, 'PAUSED_PLAYBACK');
@@ -122,4 +136,63 @@ test('end to end against the simulator', async (t) => {
     await wait(200);
     assert.equal(sim.device.commands.filter((c) => c === 'FFAA MODE CHOICE 03 BB').length, 1);
   });
+});
+
+// The key list of Hub#state() at v0.1 (src/hub.js). /ws and /api/state must not change in S01.
+const V01_STATE_KEYS = [
+  'device', 'light', 'effects', 'relays', 'showGpio', 'player', 'outputs', 'servers', 'discovering',
+  'stations', 'scenes', 'schedules', 'sleepTimer', 'library', 'traffic', 'settings',
+];
+
+test('/ws frames keep the v0.1 shape and broadcast after a state change', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumitunes-ws-'));
+  const sim = await startSimulator({ udpPort: 0, tcpPort: 0, httpPort: 0, ssdp: false, host: '127.0.0.1' });
+  const dataDir = path.join(tmp, 'data');
+  fs.mkdirSync(dataDir);
+  fs.writeFileSync(path.join(dataDir, 'lumitunes.json'), JSON.stringify({
+    device: { host: '127.0.0.1', port: sim.udpPort, localPort: 0, tcpPort: sim.tcpPort },
+  }));
+  const app = await createServer({ port: 0, dataDir, musicDir: path.join(tmp, 'music') });
+  const ws = new WebSocket(`ws://127.0.0.1:${app.port}/ws`);
+  const frames = [];
+  ws.on('message', (m) => frames.push(JSON.parse(String(m))));
+  t.after(async () => { ws.terminate(); await app.close(); await sim.close(); });
+  await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
+
+  assert.ok(await until(() => frames.length >= 1, 3000), 'connect frame arrived');
+  assert.deepEqual(Object.keys(frames[0]), ['type', 'state']);
+  assert.equal(frames[0].type, 'state');
+  assert.deepEqual(Object.keys(frames[0].state), V01_STATE_KEYS);
+  assert.equal('schemaVersion' in frames[0].state, false);
+
+  const before = frames.length;
+  const res = await fetch(`http://127.0.0.1:${app.port}/api/light/power`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on: true }),
+  });
+  assert.equal(res.status, 200);
+  assert.ok(await until(() => frames.slice(before).some((f) => f.state?.light?.on === true), 3000), 'broadcast after power');
+  const bcast = frames.slice(before).find((f) => f.state?.light?.on === true);
+  assert.deepEqual(Object.keys(bcast), ['type', 'state']);
+  assert.equal(bcast.type, 'state');
+  assert.deepEqual(Object.keys(bcast.state), V01_STATE_KEYS);
+
+  const rest = await (await fetch(`http://127.0.0.1:${app.port}/api/state`)).json();
+  assert.deepEqual(Object.keys(rest), V01_STATE_KEYS);
+});
+
+test('createServer rejects with StoreError for a corrupt data dir and leaves the file alone', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumitunes-corrupt-'));
+  const dataDir = path.join(tmp, 'data');
+  fs.mkdirSync(dataDir);
+  const file = path.join(dataDir, 'lumitunes.json');
+  fs.writeFileSync(file, '{"device": {"host"');
+  const outcome = await createServer({ port: 0, dataDir, musicDir: path.join(tmp, 'music') }).then((app) => ({ app }), (error) => ({ error }));
+  if (outcome.app) await outcome.app.close(); // do not leak a listening server when the assertion below fails
+  assert.ok(storeModule.StoreError, 'StoreError is not exported from src/store.js');
+  assert.ok(outcome.error, 'createServer must reject');
+  assert.ok(outcome.error instanceof storeModule.StoreError, `expected StoreError, got ${outcome.error?.name}`);
+  assert.equal(outcome.error.code, 'STORE_CORRUPT');
+  assert.ok(outcome.error.message.includes(file));
+  assert.equal(fs.readFileSync(file, 'utf8'), '{"device": {"host"');
+  assert.deepEqual(fs.readdirSync(dataDir), ['lumitunes.json']);
 });

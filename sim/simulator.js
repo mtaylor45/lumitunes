@@ -11,16 +11,20 @@ import { fileURLToPath } from 'node:url';
 import { EventEmitter } from 'node:events';
 import { parser } from '../src/upnp/xml.js';
 import { hmsToSeconds, secondsToHms } from '../src/upnp/didl.js';
+import { createRecorder } from './recorder.js';
 
-export async function startSimulator({ udpPort = 48899, tcpPort = 48898, httpPort = 49152, ssdp = true, host = '0.0.0.0', name = 'LiteTunes Speaker (simulated)' } = {}) {
+export async function startSimulator({ udpPort = 48899, tcpPort = 48898, httpPort = 49152, ssdp = true, host = '0.0.0.0', name = 'LiteTunes Speaker (simulated)', recorderLimit = 10000 } = {}) {
   const events = new EventEmitter();
+  const recorder = createRecorder({ limit: recorderLimit });
   const device = { on: false, effect: 0, timer: null, relays: {}, gpio: {}, sound: false, rate: null, pcmBytes: 0, commands: [] };
   const r = { state: 'NO_MEDIA_PRESENT', uri: '', meta: '', volume: 30, startedAt: 0, offset: 0, duration: 0, calls: [] };
 
   // ---- UDP control channel
   const udp = dgram.createSocket({ type: 'udp4', reuseAddr: true });
   udp.on('message', (buf, rinfo) => {
+    const t = performance.now(); // must stay first: timing accuracy for the show recorder
     const cmd = buf.toString('ascii');
+    const entry = recorder.record(cmd, `${rinfo.address}:${rinfo.port}`, t);
     device.commands.push(cmd);
     let reply = null;
     let m;
@@ -34,7 +38,7 @@ export async function startSimulator({ udpPort = 48899, tcpPort = 48898, httpPor
     else if (cmd === 'SOUND START') { device.sound = true; reply = 'SOUND OK'; }
     else if (cmd === 'SOUND STOP') { device.sound = false; reply = 'SOUND OK'; }
     if (reply) udp.send(reply, rinfo.port, rinfo.address);
-    events.emit('command', cmd);
+    events.emit('command', cmd, entry);
   });
   await new Promise((res) => udp.bind(udpPort, host, res));
 
@@ -111,7 +115,7 @@ export async function startSimulator({ udpPort = 48899, tcpPort = 48898, httpPor
   }
 
   return {
-    device, renderer: r, events, location,
+    device, renderer: r, events, recorder, location,
     udpPort: udp.address().port, tcpPort: tcp.address().port, httpPort: actualHttp,
     async close() {
       clearInterval(tickTimer);
