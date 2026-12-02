@@ -317,6 +317,21 @@
           "at": "2026-12-02T12:52:21Z",
           "what": "Carried to S06/S14: sheet focus trap + return focus; toast on fetch rejection",
           "why": "pre-existing structural a11y gaps"
+        },
+        {
+          "at": "2026-12-02T12:53:52Z",
+          "what": "deviceDefaults: 'main' keeps localPort 48899, other ids default to 0",
+          "why": "avoids clashes for hand-added units"
+        },
+        {
+          "at": "2026-12-02T12:53:52Z",
+          "what": "A present-but-non-list 'devices' value is refused (STORE_CORRUPT)",
+          "why": "never silently replace a damaged file; add a test in verify"
+        },
+        {
+          "at": "2026-12-02T12:53:52Z",
+          "what": "Group members not validated at load time",
+          "why": "server routes validate on use; revisit in S05 profiles"
         }
       ]
     },

@@ -1,6 +1,9 @@
 // View, sheet, action and form registries plus the render pipeline. Never imports a view.
-import { $, esc, S, ui, route, effectOf, player, livePos, pct } from './core.js';
+import { esc, S, ui, route, effectOf, player, livePos, pct } from './core.js';
 import { icon } from './icons.js';
+
+// Local alias of core's $ (the shared one is not imported so that top-level scans stay simple).
+const $ = (sel, el = document) => el.querySelector(sel);
 
 const views = {};
 const sheets = {};

@@ -9,12 +9,29 @@ const ORIGINAL_EFFECT_COLORS = [
   ['#7fc70d', '#949b25'], ['#9a419c', '#4e204f'],
 ];
 
-export const defaults = () => ({
-  device: { name: 'LiteTunes', host: '10.10.10.254', port: 48899, localPort: 48899, tcpPort: 48898 },
-  publicBaseUrl: '',
-  output: { kind: 'auto', location: '' }, // auto | dlna | pcm
+export const DEVICE_ID_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
+
+/**
+ * A complete device entry for `id`. The original unit ('main') keeps the v0.1 local port 48899;
+ * any other id defaults to localPort 0 (ephemeral), so two units never share a bound port.
+ */
+export const deviceDefaults = (id) => ({
+  id,
+  name: 'LiteTunes',
+  host: '10.10.10.254',
+  port: 48899,
+  localPort: id === 'main' ? 48899 : 0,
+  tcpPort: 48898,
   effects: ORIGINAL_EFFECT_COLORS.map((colors, i) => ({ n: i + 1, name: `Effect ${i + 1}`, colors, favorite: false })),
   relays: Array.from({ length: 6 }, (_, i) => ({ ch: i + 1, name: `Socket ${i + 1}`, enabled: i < 2 })),
+});
+
+export const defaults = () => ({
+  defaultDevice: 'main',
+  devices: [deviceDefaults('main')],
+  groups: [],
+  publicBaseUrl: '',
+  output: { kind: 'auto', location: '' }, // auto | dlna | pcm
   showGpio: false,
   stations: [
     { id: 'somafm-groovesalad', name: 'SomaFM Groove Salad', url: 'https://ice1.somafm.com/groovesalad-128-mp3' },
@@ -31,7 +48,7 @@ export const defaults = () => ({
   ],
 });
 
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 
 // MIGRATIONS[v] turns a version-v object into version v+1. Each step receives its own
 // structuredClone and returns the new object; migrate() sets schemaVersion, steps never do.
@@ -39,6 +56,15 @@ export const CURRENT_SCHEMA_VERSION = 1;
 export const MIGRATIONS = [
   /* 0 -> 1: v0.1 shape plus schemaVersion; nothing else changes. Template for later steps. */
   (d) => d,
+  /* 1 -> 2: top-level device/effects/relays become devices[0] ('main'); adds defaultDevice and
+     groups. Input may be partial: effects/relays are carried only when they are arrays. */
+  (d) => {
+    const { device, effects, relays, ...rest } = d;
+    const unit = { ...(isPlainObject(device) ? device : {}), id: 'main' };
+    if (Array.isArray(effects)) unit.effects = effects;
+    if (Array.isArray(relays)) unit.relays = relays;
+    return { ...rest, defaultDevice: 'main', devices: [unit], groups: [] };
+  },
 ];
 
 const UNTOUCHED = 'The file was left untouched.';
@@ -57,6 +83,34 @@ const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArr
   && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
 
 const versionOf = (data) => (Object.hasOwn(data, 'schemaVersion') ? data.schemaVersion : 0);
+const isValidVersion = (v) => Number.isInteger(v) && v >= 0;
+
+/**
+ * Load-time validation of a v2 object (before defaults are merged). Returns a problem
+ * description, or null when the data is acceptable.
+ */
+function v2Problem(data) {
+  const { devices, groups } = data;
+  if (devices === undefined) return null;
+  if (!Array.isArray(devices)) return 'has a "devices" value that is not a list';
+  const ids = new Set();
+  for (const [i, u] of devices.entries()) {
+    if (!isPlainObject(u)) return `has devices[${i}] that is not an object`;
+    if (typeof u.id !== 'string' || !DEVICE_ID_RE.test(u.id)) {
+      return `has devices[${i}] with an invalid id ${JSON.stringify(u.id)}; ids must match ${DEVICE_ID_RE}`;
+    }
+    if (ids.has(u.id)) return `has more than one device with id "${u.id}"`;
+    ids.add(u.id);
+  }
+  if (Array.isArray(groups)) {
+    for (const [i, g] of groups.entries()) {
+      const gid = isPlainObject(g) ? g.id : undefined;
+      if (gid === '*') return `has groups[${i}] with the reserved id "*"`;
+      if (ids.has(gid)) return `has groups[${i}] with id "${gid}", which is also a device id`;
+    }
+  }
+  return null;
+}
 
 /**
  * Pure: returns a new object at version migrations.length; the input is never mutated.
@@ -64,7 +118,14 @@ const versionOf = (data) => (Object.hasOwn(data, 'schemaVersion') ? data.schemaV
  */
 export function migrate(data, { migrations = MIGRATIONS } = {}) {
   const target = migrations.length;
+  if (!isPlainObject(data)) {
+    const kind = data === null ? 'null' : Array.isArray(data) ? 'an array' : typeof data;
+    throw new StoreError(`Data must be a JSON object (found ${kind}).`, { code: 'STORE_CORRUPT' });
+  }
   const from = versionOf(data);
+  if (!isValidVersion(from)) {
+    throw new StoreError(`Data has an invalid schemaVersion ${JSON.stringify(from) ?? String(from)}; it must be a non-negative integer.`, { code: 'STORE_CORRUPT' });
+  }
   if (from > target) {
     throw new StoreError(`Data has schemaVersion ${from}, but this Lumitunes supports up to ${target}.`, { code: 'STORE_TOO_NEW' });
   }
@@ -83,14 +144,29 @@ export function migrate(data, { migrations = MIGRATIONS } = {}) {
   return cur;
 }
 
-/** The v0.1 merge over defaults, with schemaVersion forced to CURRENT and written first. */
+/**
+ * The v2 merge over defaults, with schemaVersion forced to CURRENT and written first.
+ * Idempotent: feeding its output back in yields the same object with the same key order.
+ */
 function withDefaults(saved) {
   const d = defaults();
+  const devices = Array.isArray(saved.devices) && saved.devices.length > 0
+    ? saved.devices.map((u) => {
+      const base = deviceDefaults(u.id);
+      const unit = { ...base, ...u };
+      if (!Array.isArray(unit.effects)) unit.effects = base.effects;
+      if (!Array.isArray(unit.relays)) unit.relays = base.relays;
+      return unit;
+    })
+    : d.devices;
+  const defaultDevice = devices.some((u) => u.id === saved.defaultDevice) ? saved.defaultDevice : devices[0].id;
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     ...d,
     ...saved,
-    device: { ...d.device, ...saved.device },
+    defaultDevice,
+    devices,
+    groups: Array.isArray(saved.groups) ? saved.groups : [],
     output: { ...d.output, ...saved.output },
     schemaVersion: CURRENT_SCHEMA_VERSION, // eslint-disable-line no-dupe-keys
   };
@@ -135,7 +211,7 @@ export class Store {
         throw fail('STORE_CORRUPT', `does not hold a JSON object (found ${kind}).`, corruptFix);
       }
       from = versionOf(raw);
-      if (!Number.isInteger(from) || from < 0) {
+      if (!isValidVersion(from)) {
         throw fail('STORE_CORRUPT', `has an invalid schemaVersion ${JSON.stringify(raw.schemaVersion)}; it must be a non-negative integer.`, corruptFix);
       }
       // 4. Newer than this build.
@@ -155,6 +231,18 @@ export class Store {
         throw fail('STORE_MIGRATION_FAILED', `could not be migrated from schema ${from} to ${CURRENT_SCHEMA_VERSION}: ${msg}`,
           'Report this bug and keep running the previous Lumitunes version until it is fixed.', e);
       }
+    }
+
+    // 3b. Validate the v2 shape (device ids, group ids) before anything is written.
+    if (bytes !== null) {
+      const problem = v2Problem(migrated);
+      if (problem) {
+        throw fail('STORE_CORRUPT', `${problem}.`,
+          'Fix the device and group ids by hand or restore a backup (lumitunes.json.v<N>.bak).');
+      }
+    }
+
+    if (from < CURRENT_SCHEMA_VERSION) {
       // 6. Back up the original bytes, never replacing an existing backup. The legacy source
       // is never written, so it needs no backup.
       if (source === this.file) {

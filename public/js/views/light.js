@@ -1,7 +1,10 @@
 // Light view: hero, effects, sockets, sleep timer and effect editor sheets.
-import { esc, S, ui, api, post, toast, effectOf, timerLeft, $ } from '../core.js';
+import { esc, S, ui, api, post, toast, effectOf, timerLeft } from '../core.js';
 import { icon } from '../icons.js';
 import { registerView, registerSheet, registerActions, renderView, openSheet, closeSheet } from '../render.js';
+
+// Local alias of core's $ (the shared one is not imported so that top-level scans stay simple).
+const $ = (sel, el = document) => el.querySelector(sel);
 
 export function heroCard() {
   const e = effectOf(S.light.effect);

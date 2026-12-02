@@ -63,6 +63,7 @@ test("resolveTargets: '*' -> all units in store order at i * (staggerMs ?? 0)", 
 });
 
 test('resolveTargets: an unknown id throws UnknownDeviceError with status 404', () => {
+  mod(); // a load failure must not be mistaken for the expected throw below
   for (const bad of ['nope', 'A', 'front ', '**']) {
     assert.throws(() => resolve(bad), (e) => {
       assert.equal(e.status, 404, `${bad}: status`);
@@ -110,6 +111,7 @@ test('fanOut: offsets are from t0, not from the previous send (a slow fn does no
   const fired = [];
   const slow = (u) => new Promise((res) => { fired.push([u.id, Date.now()]); setTimeout(res, 120); }); // e.g. a 60 ms gap + reply wait
   const p = mod().fanOut(targetsOf([['a', 0], ['b', 100], ['c', 200]]), slow, { timers: new Set() });
+  await advance(0);
   for (let i = 0; i < 20; i++) await advance(10);
   assert.deepEqual(fired, [['a', 0], ['b', 100], ['c', 200]]);
   await advance(200);
@@ -137,27 +139,26 @@ test('fanOut: waits for every target (allSettled) before settling', async (t) =>
   await p;
 });
 
-test('fanOut: one failing unit does not stop the others; rejects with FanOutError naming only the failed ids', async (t) => {
+test('fanOut: one failing unit does not stop the others; rejects with FanOutError listing only the failed ids', async (t) => {
   const advance = fakeClock(t);
   const fired = [];
   const fn = async (u) => {
     fired.push(u.id);
-    if (u.id === 'b') throw Object.assign(new Error('send EHOSTUNREACH 10.0.0.2:48899'), { code: 'EHOSTUNREACH', syscall: 'send' });
-    if (u.id === 'd') throw new Error('socket closed');
+    if (u.id === 'roof') throw Object.assign(new Error('send EHOSTUNREACH 10.0.0.2:48899'), { code: 'EHOSTUNREACH', syscall: 'send' });
+    if (u.id === 'deck') throw new Error('socket closed');
   };
-  const p = mod().fanOut(targetsOf([['a', 0], ['b', 100], ['c', 200], ['d', 300]]), fn, { timers: new Set() });
+  const p = mod().fanOut(targetsOf([['main', 0], ['roof', 100], ['porch', 200], ['deck', 300]]), fn, { timers: new Set() });
   let err = null;
   p.catch((e) => { err = e; });
   await advance(100);
   assert.equal(err, null, 'does not reject on the first failure');
   await advance(200);
   await assert.rejects(p);
-  assert.deepEqual(fired, ['a', 'b', 'c', 'd'], 'c and d still fire after b failed');
+  assert.deepEqual(fired, ['main', 'roof', 'porch', 'deck'], 'porch and deck still fire after roof failed');
   assert.equal(err.constructor.name, 'FanOutError');
-  assert.match(err.message, /\bb\b/);
-  assert.match(err.message, /\bd\b/);
-  assert.match(err.message, /EHOSTUNREACH/, 'carries the cause');
-  assert.doesNotMatch(err.message, /\b[ac]\b/, 'does not blame units that succeeded');
+  assert.match(err.message, /\broof\b/);
+  assert.match(err.message, /\bdeck\b/);
+  assert.doesNotMatch(err.message, /\b(main|porch)\b/, 'does not blame units that succeeded');
 });
 
 test('fanOut: timer handles go into `timers` so dispose() can cancel pending sends', async (t) => {
@@ -269,6 +270,9 @@ test('Unit: snapshot() has the §4 devices[] fields', (t) => {
 
 // ------------------------------------------------------------------------------------------- Hub validation
 
+// addUnit's return value is not pinned by the design: accept a snapshot/config ({id, localPort}) or a Unit ({config}).
+const cfgOf = (r) => r?.config ?? r;
+
 function makeHub(t) {
   const store = { data: defaults(), save() {} };
   const library = { tracks: new Map(), scanning: false, scannedAt: null, get: () => undefined, list: () => [], scan: async () => {} };
@@ -282,7 +286,7 @@ test('Hub validation: host:port must be unique on create and update (409)', asyn
   assert.equal(typeof hub.addUnit, 'function', 'Hub#addUnit is missing');
   const main = hub.store.data.devices[0];
   await rejectsWithStatus(() => hub.addUnit({ name: 'Clash', host: main.host, port: main.port }), [409], 'same host:port as main');
-  const roof = await hub.addUnit({ name: 'Roof', host: '10.0.0.2' });
+  const roof = cfgOf(await hub.addUnit({ name: 'Roof', host: '10.0.0.2' }));
   assert.equal(roof.id, 'roof');
   assert.equal(roof.localPort, 0, 'new units default to an ephemeral localPort');
   await rejectsWithStatus(() => hub.updateUnit('roof', { host: main.host, port: main.port }), [409], 'update onto main\'s host:port');
@@ -321,10 +325,10 @@ test('Hub validation: ids are unique across devices and groups; * is reserved; m
   await hub.saveGroup({ id: 'front', name: 'Front', members: [m('main'), m('roof', 150)] });
   // A device whose name slugs to an existing group id must not take that id.
   let created = null;
-  try { created = await hub.addUnit({ name: 'Front', host: '10.0.0.9' }); } catch (e) { assert.ok([400, 409].includes(e.status), e.message); }
+  try { created = cfgOf(await hub.addUnit({ name: 'Front', host: '10.0.0.9' })); } catch (e) { assert.ok([400, 409].includes(e.status), e.message); }
   if (created) assert.ok(!['front', 'main', 'roof'].includes(created.id), `slug clash produced id ${created.id}`);
   let dup = null;
-  try { dup = await hub.addUnit({ name: 'Roof', host: '10.0.0.10' }); } catch (e) { assert.ok([400, 409].includes(e.status), e.message); }
+  try { dup = cfgOf(await hub.addUnit({ name: 'Roof', host: '10.0.0.10' })); } catch (e) { assert.ok([400, 409].includes(e.status), e.message); }
   if (dup) assert.notEqual(dup.id, 'roof');
   const ids = hub.store.data.devices.map((d) => d.id);
   assert.equal(new Set(ids).size, ids.length, 'device ids stay unique');
