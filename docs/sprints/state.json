@@ -12,7 +12,7 @@
       "completedAt": null,
       "baseCommit": "0e3e24501b3dec12f56f4ac55e8389e5dae5ddcf",
       "pr": null,
-      "agentDispatches": 5,
+      "agentDispatches": 6,
       "modelLog": [
         {
           "agent": "lt-architect",
@@ -48,6 +48,20 @@
           "planned": "haiku",
           "chosen": "haiku",
           "reason": "low complexity"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "verify (3x npm test)",
+          "planned": "sonnet",
+          "chosen": "none (orchestrator)",
+          "reason": "orchestrator ran 3x on Node 22 + 1x on Node 20 (74/74 each); saved a dispatch"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "S01 gate",
+          "planned": "opus",
+          "chosen": "opus",
+          "reason": "normal; opus-critical sprint"
         }
       ],
       "usageLog": [
@@ -85,6 +99,16 @@
             "rateLimit": "allowed",
             "contextPct": 24,
             "costUsd": 6.67
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:34:20Z",
+          "gate": "lt-reviewer",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 25,
+            "costUsd": 8.14
           },
           "mode": "normal"
         }
