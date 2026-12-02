@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { Store } from './store.js';
+import { Store, StoreError, CURRENT_SCHEMA_VERSION } from './store.js';
 import { Library } from './media/library.js';
 import { Hub } from './hub.js';
 
@@ -130,7 +130,7 @@ function compile(routes) {
 }
 
 export async function createServer({ port = 8080, dataDir = './data', musicDir = './music', hubOptions = {} } = {}) {
-  const store = new Store(dataDir);
+  const store = new Store(dataDir); // throws StoreError before anything listens; the file is left untouched
   const library = new Library(musicDir);
   const hub = new Hub({ store, library, port, ...hubOptions });
   const routes = compile(buildRoutes(hub));
@@ -172,7 +172,7 @@ export async function createServer({ port = 8080, dataDir = './data', musicDir =
     if (token && q.get('token') !== token) { ws.close(4001, 'unauthorized'); return; }
     ws.send(JSON.stringify({ type: 'state', state: hub.state() }));
   });
-  hub.on('state', (state) => {
+  hub.on('state-changed', ({ state }) => {
     const msg = JSON.stringify({ type: 'state', state });
     for (const c of wss.clients) if (c.readyState === 1) c.send(msg);
   });
@@ -187,11 +187,21 @@ export async function createServer({ port = 8080, dataDir = './data', musicDir =
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const app = await createServer({
-    port: Number(process.env.PORT || 8080),
-    dataDir: process.env.DATA_DIR || './data',
-    musicDir: process.env.MUSIC_DIR || './music',
-  });
+  let app;
+  try {
+    app = await createServer({
+      port: Number(process.env.PORT || 8080),
+      dataDir: process.env.DATA_DIR || './data',
+      musicDir: process.env.MUSIC_DIR || './music',
+    });
+  } catch (e) {
+    if (!(e instanceof StoreError)) throw e;
+    console.error(`Lumitunes: ${e.message}`);
+    process.exit(1);
+  }
+  if (app.hub.store.migratedFrom != null) {
+    console.log(`Migrated data from schema ${app.hub.store.migratedFrom} to ${CURRENT_SCHEMA_VERSION}`);
+  }
   console.log(`Lumitunes listening on http://0.0.0.0:${app.port} (renderers will fetch media from ${app.hub.baseUrl()})`);
   const shutdown = async () => { await app.close(); process.exit(0); };
   process.on('SIGINT', shutdown);

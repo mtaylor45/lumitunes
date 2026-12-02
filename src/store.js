@@ -31,17 +31,144 @@ export const defaults = () => ({
   ],
 });
 
+export const CURRENT_SCHEMA_VERSION = 1;
+
+// MIGRATIONS[v] turns a version-v object into version v+1. Each step receives its own
+// structuredClone and returns the new object; migrate() sets schemaVersion, steps never do.
+// Invariant: MIGRATIONS.length === CURRENT_SCHEMA_VERSION.
+export const MIGRATIONS = [
+  /* 0 -> 1: v0.1 shape plus schemaVersion; nothing else changes. Template for later steps. */
+  (d) => d,
+];
+
+const UNTOUCHED = 'The file was left untouched.';
+
+export class StoreError extends Error {
+  /** @param {string} message @param {{code?: string, file?: string, cause?: unknown}} [opts] */
+  constructor(message, { code, file, cause } = {}) {
+    super(message, cause === undefined ? undefined : { cause });
+    this.name = 'StoreError';
+    this.code = code;
+    this.file = file;
+  }
+}
+
+const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+  && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
+
+const versionOf = (data) => (Object.hasOwn(data, 'schemaVersion') ? data.schemaVersion : 0);
+
+/**
+ * Pure: returns a new object at version migrations.length; the input is never mutated.
+ * Throws StoreError (STORE_TOO_NEW, STORE_MIGRATION_FAILED).
+ */
+export function migrate(data, { migrations = MIGRATIONS } = {}) {
+  const target = migrations.length;
+  const from = versionOf(data);
+  if (from > target) {
+    throw new StoreError(`Data has schemaVersion ${from}, but this Lumitunes supports up to ${target}.`, { code: 'STORE_TOO_NEW' });
+  }
+  let cur = structuredClone(data);
+  for (let v = from; v < target; v++) {
+    try {
+      const next = migrations[v](structuredClone(cur));
+      if (!isPlainObject(next)) throw new Error(`step returned ${next === null ? 'null' : typeof next}, not an object`);
+      next.schemaVersion = v + 1;
+      cur = next;
+    } catch (e) {
+      throw new StoreError(`Migration from schema ${v} to ${v + 1} failed: ${e?.message ?? e}`, { code: 'STORE_MIGRATION_FAILED', cause: e });
+    }
+  }
+  if (from === target) cur.schemaVersion = target;
+  return cur;
+}
+
+/** The v0.1 merge over defaults, with schemaVersion forced to CURRENT and written first. */
+function withDefaults(saved) {
+  const d = defaults();
+  return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    ...d,
+    ...saved,
+    device: { ...d.device, ...saved.device },
+    output: { ...d.output, ...saved.output },
+    schemaVersion: CURRENT_SCHEMA_VERSION, // eslint-disable-line no-dupe-keys
+  };
+}
+
 export class Store {
   constructor(dir) {
+    dir = path.resolve(dir);
     this.file = path.join(dir, 'lumitunes.json');
     fs.mkdirSync(dir, { recursive: true });
     // Fall back to the pre-rename file (lumitune.json); the next save writes lumitunes.json.
     const legacy = path.join(dir, 'lumitune.json');
     const source = !fs.existsSync(this.file) && fs.existsSync(legacy) ? legacy : this.file;
-    let saved = {};
-    try { saved = JSON.parse(fs.readFileSync(source, 'utf8')); } catch { /* first run */ }
-    const d = defaults();
-    this.data = { ...d, ...saved, device: { ...d.device, ...saved.device }, output: { ...d.output, ...saved.output } };
+    const fail = (code, what, fix, cause) => new StoreError(`${source} ${what} ${fix} ${UNTOUCHED}`, { code, file: source, cause });
+
+    // 1-2. Read. ENOENT on both files is a first run; any other read error refuses.
+    let bytes = null;
+    try {
+      bytes = fs.readFileSync(source);
+    } catch (e) {
+      if (e?.code !== 'ENOENT') {
+        throw fail('STORE_UNREADABLE', `could not be read (${e?.code ?? e?.message ?? e}).`,
+          'Check that it is a regular file and that Lumitunes may read it, then restart.', e);
+      }
+    }
+
+    let raw;
+    let from;
+    if (bytes === null) {
+      raw = { schemaVersion: CURRENT_SCHEMA_VERSION };
+      from = CURRENT_SCHEMA_VERSION;
+    } else {
+      // 3. Parse and validate.
+      const corruptFix = 'Fix the JSON by hand or restore a backup (lumitunes.json.v<N>.bak), or move it away to start with defaults.';
+      try {
+        raw = JSON.parse(bytes.toString('utf8'));
+      } catch (e) {
+        throw fail('STORE_CORRUPT', `is not valid JSON (${e.message}).`, corruptFix, e);
+      }
+      if (!isPlainObject(raw)) {
+        const kind = raw === null ? 'null' : Array.isArray(raw) ? 'an array' : typeof raw;
+        throw fail('STORE_CORRUPT', `does not hold a JSON object (found ${kind}).`, corruptFix);
+      }
+      from = versionOf(raw);
+      if (!Number.isInteger(from) || from < 0) {
+        throw fail('STORE_CORRUPT', `has an invalid schemaVersion ${JSON.stringify(raw.schemaVersion)}; it must be a non-negative integer.`, corruptFix);
+      }
+      // 4. Newer than this build.
+      if (from > CURRENT_SCHEMA_VERSION) {
+        throw fail('STORE_TOO_NEW', `has schemaVersion ${from}, but this Lumitunes supports up to ${CURRENT_SCHEMA_VERSION}.`,
+          `It was written by a newer Lumitunes; upgrade, or restore ${this.file}.v${CURRENT_SCHEMA_VERSION}.bak.`);
+      }
+    }
+
+    // 5. Migrate (pure; nothing written yet).
+    let migrated = raw;
+    if (from < CURRENT_SCHEMA_VERSION) {
+      try {
+        migrated = migrate(raw);
+      } catch (e) {
+        const msg = e instanceof StoreError ? e.message : `Migration failed: ${e?.message ?? e}`;
+        throw fail('STORE_MIGRATION_FAILED', `could not be migrated from schema ${from} to ${CURRENT_SCHEMA_VERSION}: ${msg}`,
+          'Report this bug and keep running the previous Lumitunes version until it is fixed.', e);
+      }
+      // 6. Back up the original bytes, never replacing an existing backup. The legacy source
+      // is never written, so it needs no backup.
+      if (source === this.file) {
+        try {
+          fs.copyFileSync(source, `${this.file}.v${from}.bak`, fs.constants.COPYFILE_EXCL);
+        } catch (e) {
+          if (e?.code !== 'EEXIST') throw e;
+        }
+      }
+    }
+
+    // 7-8.
+    this.data = withDefaults(migrated);
+    this.migratedFrom = from < CURRENT_SCHEMA_VERSION ? from : null;
     this.timer = null;
   }
 
