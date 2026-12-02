@@ -12,7 +12,7 @@
       "completedAt": null,
       "baseCommit": "0e3e24501b3dec12f56f4ac55e8389e5dae5ddcf",
       "pr": null,
-      "agentDispatches": 6,
+      "agentDispatches": 8,
       "modelLog": [
         {
           "agent": "lt-architect",
@@ -62,6 +62,20 @@
           "planned": "opus",
           "chosen": "opus",
           "reason": "normal; opus-critical sprint"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "fix flaky recorder tests",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "normal; medium"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "player handles pcm error",
+          "planned": "opus",
+          "chosen": "sonnet",
+          "reason": "small unrated fix outside the design; opus not needed"
         }
       ],
       "usageLog": [
@@ -111,6 +125,28 @@
             "costUsd": 8.14
           },
           "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:37:42Z",
+          "gate": "reviewer-fix dispatch (test-engineer, backend-dev)",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 27,
+            "costUsd": 9.76
+          },
+          "mode": "normal"
+        }
+      ],
+      "reviews": [
+        {
+          "at": "2026-12-02T12:37:42Z",
+          "verdict": "FAIL",
+          "blocking": [
+            "recorder 5 ms tests flake under CPU load"
+          ],
+          "fixedInSprint": [
+            "player state after pcm error (medium)"
+          ]
         }
       ]
     },
