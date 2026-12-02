@@ -191,7 +191,7 @@
       "completedAt": null,
       "baseCommit": "9e0775029cd8fc262f80c9e20d02790c877d8785",
       "pr": null,
-      "agentDispatches": 7,
+      "agentDispatches": 8,
       "modelLog": [
         {
           "agent": "lt-architect",
@@ -241,6 +241,13 @@
           "planned": "sonnet",
           "chosen": "opus",
           "reason": "design marks B1 high -> opus"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B2 units/hub/events + B3 server routes (merged)",
+          "planned": "sonnet (B2 raised to opus as high)",
+          "chosen": "sonnet",
+          "reason": "conserve (allowed_warning): opus->sonnet; parallelism 1 so B2 and B3 merged into one agent to avoid duplicate context"
         }
       ],
       "usageLog": [
@@ -290,6 +297,20 @@
             "costUsd": 17.9
           },
           "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:59:23Z",
+          "gate": "lt-backend-dev B2+B3",
+          "signals": {
+            "rateLimit": {
+              "status": "allowed_warning",
+              "type": "five_hour",
+              "resetsAt": 1796227200
+            },
+            "contextPct": 35,
+            "costUsd": 21.58
+          },
+          "mode": "conserve"
         }
       ],
       "decisions": [
