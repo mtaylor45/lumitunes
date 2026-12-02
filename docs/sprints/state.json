@@ -185,15 +185,41 @@
     {
       "id": "S02",
       "title": "Foundations II: multi-unit registry, groups, front-end modules",
-      "status": "pending",
+      "status": "in_progress",
       "hardStop": false,
-      "startedAt": null,
+      "startedAt": "2026-12-02T12:41:43Z",
       "completedAt": null,
-      "baseCommit": null,
+      "baseCommit": "9e0775029cd8fc262f80c9e20d02790c877d8785",
       "pr": null,
-      "agentDispatches": 0,
-      "modelLog": [],
-      "usageLog": []
+      "agentDispatches": 1,
+      "modelLog": [
+        {
+          "agent": "lt-architect",
+          "task": "S02 design",
+          "planned": "opus",
+          "chosen": "opus",
+          "reason": "normal; design task"
+        }
+      ],
+      "usageLog": [
+        {
+          "at": "2026-12-02T12:41:43Z",
+          "gate": "sprint-start",
+          "signals": {
+            "budgetMode": "normal",
+            "rateLimit": {
+              "status": "allowed",
+              "type": "five_hour",
+              "resetsAt": 1796227200,
+              "overage": false
+            },
+            "contextPct": 29,
+            "fallback": false,
+            "costUsdAtStart": 11.28
+          },
+          "mode": "normal"
+        }
+      ]
     },
     {
       "id": "S03",
