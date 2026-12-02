@@ -191,7 +191,7 @@
       "completedAt": null,
       "baseCommit": "9e0775029cd8fc262f80c9e20d02790c877d8785",
       "pr": null,
-      "agentDispatches": 1,
+      "agentDispatches": 5,
       "modelLog": [
         {
           "agent": "lt-architect",
@@ -199,6 +199,34 @@
           "planned": "opus",
           "chosen": "opus",
           "reason": "normal; design task"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T1+T3 sim options, multi-unit + stagger tests",
+          "planned": "sonnet",
+          "chosen": "opus",
+          "reason": "design marks T3 high -> raise to opus"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T2+T4 store v2 + integration/events tests",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "medium; grouped to stay under 14-agent cap"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T5 frontend structural tests + UI baseline",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "medium"
+        },
+        {
+          "agent": "lt-ux-designer",
+          "task": "U1 UX spec",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "medium; doc only, parallel"
         }
       ],
       "usageLog": [
@@ -218,6 +246,23 @@
             "costUsdAtStart": 11.28
           },
           "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:47:28Z",
+          "gate": "test phase (3x lt-test-engineer) + lt-ux-designer",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 30,
+            "costUsd": 13.76
+          },
+          "mode": "normal"
+        }
+      ],
+      "decisions": [
+        {
+          "at": "2026-12-02T12:47:28Z",
+          "what": "Single-unit UI identical except one 'Add another LiteTunes' button in Settings > Device",
+          "why": "otherwise a single-unit user cannot add a second unit; architect's recommended reading"
         }
       ]
     },
