@@ -161,7 +161,11 @@ export class Store {
         try {
           fs.copyFileSync(source, `${this.file}.v${from}.bak`, fs.constants.COPYFILE_EXCL);
         } catch (e) {
-          if (e?.code !== 'EEXIST') throw e;
+          if (e?.code !== 'EEXIST') {
+            // Refuse rather than migrate without a safety copy (e.g. a read-only data dir).
+            throw fail('STORE_UNREADABLE', `could not be backed up before migrating (${e?.code ?? e?.message ?? e}).`,
+              'Check that the data directory is writable, or make a copy of the file and remove it.', e);
+          }
         }
       }
     }

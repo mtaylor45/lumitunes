@@ -151,9 +151,26 @@ test('an existing backup is never replaced', () => {
   const original = fixtureBytes('v0.1-full.json');
   const dir = dirWith('lumitunes.json', original);
   fs.writeFileSync(path.join(dir, 'lumitunes.json.v0.bak'), 'precious older backup');
-  try { new Store(dir); } catch { /* design allows either skipping or refusing; the backup must survive both */ }
+  // Decided in S01: skip the backup and carry on migrating; never replace and never refuse.
+  const store = new Store(dir);
+  assert.equal(store.migratedFrom, 0);
+  assert.equal(store.data.schemaVersion, 1);
   assert.equal(fs.readFileSync(path.join(dir, 'lumitunes.json.v0.bak'), 'utf8'), 'precious older backup');
   assert.ok(fs.readFileSync(path.join(dir, 'lumitunes.json')).equals(original));
+});
+
+test('a backup that cannot be written refuses with STORE_UNREADABLE and leaves the file alone', (t) => {
+  const original = fixtureBytes('v0.1-full.json');
+  const dir = dirWith('lumitunes.json', original);
+  t.mock.method(fs, 'copyFileSync', () => { const e = new Error('read-only file system'); e.code = 'EROFS'; throw e; });
+  let err;
+  try { new Store(dir); } catch (e) { err = e; }
+  assert.ok(err, 'constructor must throw');
+  assert.equal(err.code, 'STORE_UNREADABLE');
+  assert.ok(err.message.includes('EROFS'), err.message);
+  assert.ok(err.message.includes('The file was left untouched.'), err.message);
+  assert.ok(fs.readFileSync(path.join(dir, 'lumitunes.json')).equals(original));
+  assert.ok(!fs.existsSync(path.join(dir, 'lumitunes.json.tmp')));
 });
 
 // ---- refusals
