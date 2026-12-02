@@ -6,15 +6,41 @@
     {
       "id": "S01",
       "title": "Foundations I: store migrations, event bus, show recorder",
-      "status": "pending",
+      "status": "in_progress",
       "hardStop": false,
-      "startedAt": null,
+      "startedAt": "2026-12-02T12:23:01Z",
       "completedAt": null,
-      "baseCommit": null,
+      "baseCommit": "0e3e24501b3dec12f56f4ac55e8389e5dae5ddcf",
       "pr": null,
-      "agentDispatches": 0,
-      "modelLog": [],
-      "usageLog": []
+      "agentDispatches": 1,
+      "modelLog": [
+        {
+          "agent": "lt-architect",
+          "task": "S01 design",
+          "planned": "opus",
+          "chosen": "opus",
+          "reason": "normal mode; design task"
+        }
+      ],
+      "usageLog": [
+        {
+          "at": "2026-12-02T12:23:01Z",
+          "gate": "sprint-start",
+          "signals": {
+            "budgetMode": "normal",
+            "rateLimit": {
+              "status": "allowed",
+              "type": "five_hour",
+              "resetsAt": 1796227200,
+              "overage": false
+            },
+            "contextPct": 22,
+            "fallback": false,
+            "costUsdAtStart": 3.0
+          },
+          "mode": "normal"
+        }
+      ]
     },
     {
       "id": "S02",
