@@ -30,6 +30,12 @@ export class Player extends EventEmitter {
     this.busy = false;
     this.pollTimer = setInterval(() => this.#poll().catch(() => {}), POLL_MS);
     pcm?.on('ended', () => this.#advance(false));
+    pcm?.on('error', (e) => {
+      if (this.output?.kind !== 'pcm') return;
+      this.status = 'stopped';
+      this.userStopped = true;
+      this.#fail(e);
+    });
   }
 
   snapshot() {

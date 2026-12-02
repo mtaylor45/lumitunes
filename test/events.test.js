@@ -197,6 +197,30 @@ test('device-error', async (t) => {
   });
 });
 
+test('Player stops and records lastError on pcm error', async (t) => {
+  const pcm = new EventEmitter();
+  const p = new Player({ resolveTrack: (x) => x, pcm });
+  t.after(() => p.dispose());
+  p.queue = [item('a'), item('b')];
+  p.index = 0;
+  p.output = { kind: 'pcm', id: 'pcm', name: 'pcm' };
+  p.status = 'playing';
+  p.userStopped = false;
+  let played = 0;
+  p.playIndex = async () => { played++; };
+  let changes = 0;
+  p.on('change', () => changes++);
+
+  pcm.emit('error', new Error('ffmpeg exited with code 1'));
+  await wait(10);
+
+  assert.equal(p.status, 'stopped');
+  assert.match(p.lastError, /ffmpeg exited with code 1/);
+  assert.ok(changes >= 1, 'change fired');
+  assert.equal(played, 0, 'no auto-advance');
+  assert.equal(p.index, 0);
+});
+
 test('Player track-changed (identity based)', async (t) => {
   const mk = (pcm = null) => {
     const p = new Player({ resolveTrack: (x) => x, pcm });
