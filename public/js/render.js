@@ -14,12 +14,12 @@ export function registerView(id, fn) { views[id] = fn; }
 export function registerSheet(type, fn) { sheets[type] = fn; }
 export function registerActions(map) {
   for (const key of Object.keys(map)) {
-    if (Object.hasOwn(actions, key)) throw new Error(`Duplicate action: ${key}`);
+    if (Object.hasOwn(actions, key)) throw new Error('Duplicate action: ' + key);
     actions[key] = map[key];
   }
 }
 export function registerForm(name, fn) {
-  if (Object.hasOwn(forms, name)) throw new Error(`Duplicate form: ${name}`);
+  if (Object.hasOwn(forms, name)) throw new Error('Duplicate form: ' + name);
   forms[name] = fn;
 }
 

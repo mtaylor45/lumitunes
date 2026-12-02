@@ -2,6 +2,13 @@
 import { icon } from './icons.js';
 export const $ = (sel, el = document) => el.querySelector(sel);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let toastT;
+export function toast(msg, err = false) {
+  const t = $('#toast');
+  t.textContent = msg; t.className = `toast${err ? ' err' : ''}`; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3200);
+}
+
 export const fmt = (sec) => { sec = Math.max(0, Math.floor(sec || 0)); const m = Math.floor(sec / 60); const s = sec % 60; return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`; };
 
 // The auth token is read lazily: app.js calls initToken() at boot, so this module can be imported without a DOM.
@@ -26,13 +33,6 @@ export async function api(method, path, body) {
   return data;
 }
 export const post = (p, b = {}) => api('POST', p, b);
-
-let toastT;
-export function toast(msg, err = false) {
-  const t = $('#toast');
-  t.textContent = msg; t.className = `toast${err ? ' err' : ''}`; t.hidden = false;
-  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3200);
-}
 
 // ------------------------------------------------------------------ helpers
 export const route = () => (location.hash.slice(1) || 'home');
