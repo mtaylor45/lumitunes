@@ -12,7 +12,7 @@
       "completedAt": null,
       "baseCommit": "0e3e24501b3dec12f56f4ac55e8389e5dae5ddcf",
       "pr": null,
-      "agentDispatches": 8,
+      "agentDispatches": 9,
       "modelLog": [
         {
           "agent": "lt-architect",
@@ -76,6 +76,13 @@
           "planned": "opus",
           "chosen": "sonnet",
           "reason": "small unrated fix outside the design; opus not needed"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "S01 re-review",
+          "planned": "opus",
+          "chosen": "opus (resumed same agent)",
+          "reason": "normal; resuming keeps context, cheaper than a fresh review"
         }
       ],
       "usageLog": [
@@ -133,6 +140,16 @@
             "rateLimit": "allowed",
             "contextPct": 27,
             "costUsd": 9.76
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:39:14Z",
+          "gate": "lt-reviewer (re-review)",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 28,
+            "costUsd": 10.79
           },
           "mode": "normal"
         }
