@@ -6,6 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import dgram from 'node:dgram';
 import path from 'node:path';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startSimulator, DEFAULT_SIM_UUID } from '../sim/simulator.js';
@@ -154,14 +156,14 @@ function staggerStats(errors) {
 const fmtTrials = (errors) => errors.map((e, i) => `#${i}: ${e.map((x) => x.toFixed(1)).join(', ')}`).join(' | ');
 
 test('T3 multi-unit: three sims, one server', async (t) => {
-  const dir = tmpDir(t); // t.after hooks run in registration order, so the dir outlives app.close()'s flush only if
-  // its removal is registered last: tmpDir's hook is moved below.
+  const dir = mkdtempSync(path.join(tmpdir(), 'lumitunes-mu-'));
   const sims = await startSims(3);
   const [simA, simB, simC] = sims;
   // A v0.1 data file whose `device` is sim A: it migrates to unit `main`.
   writeDataFile(path.join(dir, 'data'), { device: deviceFor(simA), publicBaseUrl: 'http://127.0.0.1:1' });
   const app = await createServer({ port: 0, dataDir: path.join(dir, 'data'), musicDir: path.join(dir, 'music') });
-  t.after(async () => { await app.close(); await sims.close(); });
+  // One hook, in order: app.close() flushes the store into dir, so dir is removed last.
+  t.after(async () => { await app.close(); await sims.close(); rmSync(dir, { recursive: true, force: true }); });
   const api = apiClient(app.port);
   const ok = async (method, p, body) => {
     const r = await api(method, p, body);

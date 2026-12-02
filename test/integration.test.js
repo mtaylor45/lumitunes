@@ -216,8 +216,9 @@ test('v0.1 routes with two units act only on the default unit', async (t) => {
     devices: [unit('main', 'Main', simMain), unit('roof', 'Roof', simRoof)],
     groups: [],
   }));
+  t.after(async () => { await simRoof.close(); await simMain.close(); }); // before createServer, which may reject
   const app = await createServer({ port: 0, dataDir, musicDir: path.join(tmp, 'music') });
-  t.after(async () => { await app.close(); await simRoof.close(); await simMain.close(); });
+  t.after(() => app.close());
   const call = async (method, p, body) => {
     const res = await fetch(`http://127.0.0.1:${app.port}${p}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
     const json = await res.json();

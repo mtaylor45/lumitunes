@@ -498,6 +498,7 @@ test('Hub#publish payload rules (S02)', async (t) => {
 test('Hub#dispose clears timers (S02)', async (t) => {
   await t.test('changed() then dispose() delivers no state-changed within 60 ms', async () => {
     const hub = makeHub();
+    t.after(() => hub.dispose());
     const got = collect(hub, NAMES.STATE_CHANGED);
     hub.changed();
     assert.ok(hub.pending, 'a debounce timer is pending');
@@ -510,6 +511,7 @@ test('Hub#dispose clears timers (S02)', async (t) => {
 
   await t.test('changed() after dispose() does nothing', async () => {
     const hub = makeHub();
+    t.after(() => hub.dispose());
     const got = collect(hub, NAMES.STATE_CHANGED);
     hub.dispose();
     hub.changed();
@@ -520,6 +522,7 @@ test('Hub#dispose clears timers (S02)', async (t) => {
 
   await t.test('dispose() clears fan-out timers', async () => {
     const hub = makeHub();
+    t.after(() => hub.dispose());
     assert.ok(hub.fanoutTimers instanceof Set, 'hub.fanoutTimers is a Set');
     let fired = false;
     hub.fanoutTimers.add(setTimeout(() => { fired = true; }, 20));
@@ -537,6 +540,7 @@ test('Hub#dispose clears timers (S02)', async (t) => {
     tt.mock.method(globalThis, 'setInterval', (...a) => { const h = realSet(...a); intervals.push(h); return h; });
     tt.mock.method(globalThis, 'clearInterval', (h) => { cleared.add(h); return realClear(h); });
     const hub = makeHub2();
+    tt.after(() => hub.dispose()); // safety net if an assertion below fails
     tt.mock.method(hub, 'refreshDevices', async () => {});
     await hub.start();
     assert.ok(intervals.length >= 2, `schedule tick and discovery intervals were created (${intervals.length})`);
