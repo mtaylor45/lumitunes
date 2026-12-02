@@ -12,7 +12,7 @@
       "completedAt": null,
       "baseCommit": "0e3e24501b3dec12f56f4ac55e8389e5dae5ddcf",
       "pr": null,
-      "agentDispatches": 2,
+      "agentDispatches": 5,
       "modelLog": [
         {
           "agent": "lt-architect",
@@ -27,6 +27,27 @@
           "planned": "sonnet",
           "chosen": "sonnet",
           "reason": "normal; medium complexity"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B1 store migrations",
+          "planned": "opus",
+          "chosen": "opus",
+          "reason": "normal; opus-critical sprint, medium"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B2 event bus",
+          "planned": "opus",
+          "chosen": "opus",
+          "reason": "normal; opus-critical sprint, medium"
+        },
+        {
+          "agent": "lt-cicd-engineer",
+          "task": "C1 changelog + CI matrix",
+          "planned": "haiku",
+          "chosen": "haiku",
+          "reason": "low complexity"
         }
       ],
       "usageLog": [
@@ -54,6 +75,16 @@
             "rateLimit": "allowed",
             "contextPct": 23,
             "costUsd": 5.62
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:31:50Z",
+          "gate": "lt-backend-dev x2, lt-cicd-engineer",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 24,
+            "costUsd": 6.67
           },
           "mode": "normal"
         }

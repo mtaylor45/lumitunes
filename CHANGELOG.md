@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Schema versioning and ordered migrations for the data file. A backup
+  (`lumitunes.json.v<N>.bak`) is written before migrating.
+- An internal event bus with `state-changed`, `track-changed` and `device-error` events.
+  `cue-fired` and `trigger` are reserved for later use.
+- A timestamped command recorder in the simulator, for timing tests.
+
+### Changed
+
+- A corrupt, unreadable or newer-version data file now stops startup with a clear error
+  (exit 1) instead of being silently replaced with defaults.
+
+### Fixed
+
+- An ffmpeg failure in the experimental direct-stream output no longer crashes the server.
+
 ## [0.1.0] - 2026-12-01
 
 First public release. Tested against the bundled simulator only; not yet confirmed on real

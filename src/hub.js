@@ -8,6 +8,9 @@ import { browse } from './upnp/soap.js';
 import { parseDidl } from './upnp/didl.js';
 import { Player } from './player.js';
 import { Store } from './store.js';
+import { EVENTS } from './events.js';
+
+const EVENT_NAMES = new Set(Object.values(EVENTS));
 
 /** Everything the API needs: device, light state, music, scenes and schedules. */
 export class Hub extends EventEmitter {
@@ -18,13 +21,17 @@ export class Hub extends EventEmitter {
     this.httpPort = port;
     const d = store.data.device;
     this.client = new LiteTunesClient({ host: d.host, port: d.port, localPort: d.localPort });
-    this.client.on('error', (e) => { this.lastDeviceError = e.message; this.changed(); });
+    this.reportedErrors = new WeakSet(); // a bind failure arrives as both a socket 'error' and a send rejection
+    this.client.on('error', (e) => { this.lastDeviceError = e.message; this.changed(); this.#reportUdpError(e); });
     this.pcm = new PcmStreamer(this.client, { tcpPort: d.tcpPort });
+    // Without a listener, a non-zero ffmpeg exit would throw ERR_UNHANDLED_ERROR.
+    this.pcm.on('error', (code) => this.publish(EVENTS.DEVICE_ERROR, { source: 'pcm', message: `ffmpeg exited with code ${code}`, code }));
     // The device cannot report state, so this is optimistic (what we last told it).
     this.light = { on: false, effect: 1, relays: Array(6).fill(false), timer: null, lastCommandAt: null };
     this.devices = new Map(); // UPnP devices by id
     this.discovering = false;
     this.player = new Player({ resolveTrack: (t) => this.resolveTrack(t), pcm: this.pcm });
+    this.player.on('track-changed', (p) => this.publish(EVENTS.TRACK_CHANGED, p));
     this.player.on('change', () => this.changed());
     this.sleepTimer = null;
     this.firedKeys = new Set();
@@ -38,9 +45,36 @@ export class Hub extends EventEmitter {
     setInterval(() => this.refreshDevices().catch(() => {}), 5 * 60 * 1000).unref();
   }
 
+  /**
+   * The only way to emit a bus event (see src/events.js). Listener failures are logged, never thrown,
+   * so a bad subscriber cannot fail the caller.
+   */
+  publish(type, payload = {}) {
+    if (!EVENT_NAMES.has(type)) throw new TypeError(`Unknown bus event: ${type}`);
+    const event = payload.at === undefined ? { ...payload, at: Date.now() } : payload;
+    for (const listener of this.rawListeners(type)) {
+      try {
+        const r = listener.call(this, event);
+        if (r && typeof r.then === 'function') r.then(undefined, (err) => console.error('[bus]', type, err));
+      } catch (err) {
+        console.error('[bus]', type, err);
+      }
+    }
+  }
+
+  #reportUdpError(e, command) {
+    if (e && typeof e === 'object') {
+      if (this.reportedErrors.has(e)) return;
+      this.reportedErrors.add(e);
+    }
+    const payload = { source: 'udp', message: e?.message ?? String(e), code: e?.code };
+    if (command !== undefined) payload.command = command;
+    this.publish(EVENTS.DEVICE_ERROR, payload);
+  }
+
   changed() {
     if (this.pending) return;
-    this.pending = setTimeout(() => { this.pending = null; this.emit('state', this.state()); }, 30);
+    this.pending = setTimeout(() => { this.pending = null; this.publish(EVENTS.STATE_CHANGED, { state: this.state() }); }, 30);
   }
 
   state() {
@@ -67,7 +101,13 @@ export class Hub extends EventEmitter {
 
   // ---------------------------------------------------------------- device
   async send(payload) {
-    const reply = await this.client.send(payload);
+    let reply;
+    try {
+      reply = await this.client.send(payload);
+    } catch (e) {
+      this.#reportUdpError(e, payload);
+      throw e;
+    }
     this.light.lastCommandAt = Date.now();
     this.changed();
     return reply;
