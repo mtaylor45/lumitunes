@@ -5,7 +5,7 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 let toastT;
 export function toast(msg, err = false) {
   const t = $('#toast');
-  t.textContent = msg; t.className = `toast${err ? ' err' : ''}`; t.hidden = false;
+  t.textContent = msg; t.className = err ? 'toast err' : 'toast'; t.hidden = false;
   clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3200);
 }
 

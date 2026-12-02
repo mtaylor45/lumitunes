@@ -31,8 +31,9 @@ export function applyTheme() {
 
 export const NAV = [['home', 'Home', 'home'], ['light', 'Light', 'bulb'], ['music', 'Music', 'music'], ['routines', 'Routines', 'clock'], ['settings', 'Settings', 'gear']];
 
+const setNav = (html) => { $('#nav').innerHTML = html; };
 export function renderNav() {
-  $('#nav').innerHTML = NAV.map(([id, label, ic]) => `<a href="#${id}" ${route() === id ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`).join('');
+  setNav(NAV.map(([id, label, ic]) => `<a href="#${id}" ${route() === id ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`).join(''));
 }
 
 // ------------------------------------------------------------------ sheets

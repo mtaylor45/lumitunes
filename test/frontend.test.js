@@ -64,7 +64,8 @@ export function blank(src) {
     if (c === '{') { braces++; prevSig = c; i++; continue; }
     if (c === '}') {
       braces--; i++;
-      if (tplStack.length && tplStack[tplStack.length - 1] === braces) { tplStack.pop(); out[i - 1] = ' '; scanTemplate(); continue; }
+      // Keep the `}` that closes a `${`: its `{` is kept above, so brace matching stays balanced.
+      if (tplStack.length && tplStack[tplStack.length - 1] === braces) { tplStack.pop(); scanTemplate(); continue; }
       prevSig = '}'; continue;
     }
     if (c === '/') {
@@ -143,6 +144,11 @@ export function topLevelIdents(src) {
     if (word && CONTROL.has(word)) continue;
     deferred.push([i, match.get(after) + 1]);
   }
+  // `import { $, x } from` / `export { a as b }` specifier lists are bindings, not accesses.
+  for (const m of code.matchAll(/\b(?:import|export)\s*(?:[A-Za-z_$][\w$]*\s*,\s*)?\{/g)) {
+    const open = m.index + m[0].length - 1;
+    if (match.has(open)) deferred.push([open, match.get(open) + 1]);
+  }
   const inDeferred = (k) => deferred.some(([a, b]) => k >= a && k < b);
   const found = [];
   const re = /[A-Za-z_$][\w$]*/g;
@@ -190,6 +196,23 @@ test('scanner: finds top-level DOM access', () => {
   assert.deepEqual(topLevelDomAccess("window.addEventListener('x', () => {});"), ['window']);
   assert.deepEqual(topLevelDomAccess("$('#nav').innerHTML = '';"), ['$']);
   assert.deepEqual(topLevelDomAccess("const ok = typeof location !== 'undefined' ? location.hash : '';").length, 1); // the unguarded second use
+});
+
+test('scanner: template ${} inside a function keeps braces balanced; import lists are bindings', () => {
+  const src = [
+    "import { $, esc } from './core.js';",
+    "export { $ as dollar };",
+    'function toast(msg, err) {',
+    '  const t = document.createElement("div");',
+    '  t.className = `toast ${err ? "err" : ""}`;',
+    "  $('#toasts').append(t);",
+    '}',
+    'const later = () => document.title;',
+    '',
+  ].join('\n');
+  assert.deepEqual(topLevelDomAccess(src), []);
+  // A real top-level access after such a function is still caught.
+  assert.deepEqual(topLevelDomAccess(src + "document.title = 'x';\n"), ['document']);
 });
 
 test('scanner: import forms', () => {

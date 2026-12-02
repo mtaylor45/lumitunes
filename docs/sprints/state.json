@@ -332,6 +332,11 @@
           "at": "2026-12-02T12:53:52Z",
           "what": "Group members not validated at load time",
           "why": "server routes validate on use; revisit in S05 profiles"
+        },
+        {
+          "at": "2026-12-02T12:55:24Z",
+          "what": "Fixed test scanner bug in test/frontend.test.js (template ${} closing brace; import/export specifier lists) with a self-check test",
+          "why": "F1 had worked around it in app code; F2 to undo those workarounds"
         }
       ]
     },
