@@ -12,7 +12,7 @@
       "completedAt": null,
       "baseCommit": "0e3e24501b3dec12f56f4ac55e8389e5dae5ddcf",
       "pr": null,
-      "agentDispatches": 1,
+      "agentDispatches": 2,
       "modelLog": [
         {
           "agent": "lt-architect",
@@ -20,6 +20,13 @@
           "planned": "opus",
           "chosen": "opus",
           "reason": "normal mode; design task"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T1-T3 failing tests + recorder",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "normal; medium complexity"
         }
       ],
       "usageLog": [
@@ -37,6 +44,16 @@
             "contextPct": 22,
             "fallback": false,
             "costUsdAtStart": 3.0
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:26:57Z",
+          "gate": "lt-test-engineer",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 23,
+            "costUsd": 5.62
           },
           "mode": "normal"
         }
