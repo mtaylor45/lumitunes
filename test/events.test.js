@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { Hub } from '../src/hub.js';
 import { Player } from '../src/player.js';
-import { defaults } from '../src/store.js';
+import * as storeApi from '../src/store.js';
+
+const { defaults } = storeApi; // namespace import: a missing deviceDefaults fails one test, not the file
 import { commands } from '../src/device/commands.js';
 
 // src/events.js is imported dynamically so a missing module fails the tests that need it, not the whole file.
@@ -17,6 +19,16 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function makeHub() {
   const store = { data: defaults(), save() {} };
+  const library = { tracks: new Map(), scanning: false, scannedAt: null, get: () => undefined, scan: async () => {} };
+  return new Hub({ store, library, port: 0 });
+}
+
+/** A hub with two units, `main` (default) and `roof`, built from the v2 defaults. */
+function makeHub2(defaultDevice = 'main') {
+  const data = defaults();
+  data.devices.push({ ...storeApi.deviceDefaults('roof'), name: 'Roof', host: '10.10.10.9', localPort: 0 });
+  data.defaultDevice = defaultDevice;
+  const store = { data, save() {} };
   const library = { tracks: new Map(), scanning: false, scannedAt: null, get: () => undefined, scan: async () => {} };
   return new Hub({ store, library, port: 0 });
 }
@@ -357,4 +369,217 @@ test('Hub republishes Player track-changed on the bus', async (t) => {
   assert.equal(got[0].track.id, 'a');
   assert.equal(got[0].index, 0);
   assert.equal(typeof got[0].at, 'number');
+});
+
+// ---------------------------------------------------------------------------------------------
+// S02: deviceId on device-error, publish() payload rules, dispose() cleanup, compatibility getters.
+test('device-error carries deviceId (S02)', async (t) => {
+  const mkErr = (message = 'bind failed', code = 'EADDRINUSE') => Object.assign(new Error(message), { code });
+
+  await t.test('a UDP client error on the default unit carries the default id', () => {
+    const hub = makeHub2();
+    t.after(() => hub.dispose());
+    const got = collect(hub, NAMES.DEVICE_ERROR);
+    hub.units.get('main').client.emit('error', mkErr());
+    assert.equal(got.length, 1);
+    assert.equal(got[0].deviceId, 'main');
+    assert.equal(got[0].source, 'udp');
+    assert.equal(got[0].message, 'bind failed');
+    assert.equal(got[0].code, 'EADDRINUSE');
+    assert.equal(typeof got[0].at, 'number');
+  });
+
+  await t.test('a UDP client error on a non-default unit carries that unit id', () => {
+    const hub = makeHub2();
+    t.after(() => hub.dispose());
+    const got = collect(hub, NAMES.DEVICE_ERROR);
+    hub.units.get('roof').client.emit('error', mkErr('roof down'));
+    assert.equal(got.length, 1);
+    assert.equal(got[0].deviceId, 'roof');
+    assert.equal(got[0].message, 'roof down');
+  });
+
+  await t.test('a rejecting send on the non-default unit carries its id and the command', async () => {
+    const hub = makeHub2();
+    t.after(() => hub.dispose());
+    const got = collect(hub, NAMES.DEVICE_ERROR);
+    const err = mkErr('send failed', 'ECONNREFUSED');
+    hub.units.get('roof').client.send = async () => { throw err; };
+    await assert.rejects(hub.send(commands.power(true), { device: 'roof' }), (e) => e === err);
+    assert.equal(got.length, 1);
+    assert.equal(got[0].deviceId, 'roof');
+    assert.equal(got[0].command, commands.power(true));
+    assert.equal(got[0].code, 'ECONNREFUSED');
+  });
+
+  await t.test('hub.send without a device targets the default unit and reports its id', async () => {
+    const hub = makeHub2();
+    t.after(() => hub.dispose());
+    const got = collect(hub, NAMES.DEVICE_ERROR);
+    const err = mkErr('send failed');
+    hub.client.send = async () => { throw err; };
+    await assert.rejects(hub.send(commands.power(true)), (e) => e === err);
+    assert.equal(got[0].deviceId, 'main');
+  });
+
+  await t.test('the same error arriving through both paths still fires once, with the id', async () => {
+    const hub = makeHub2();
+    t.after(() => hub.dispose());
+    const got = collect(hub, NAMES.DEVICE_ERROR);
+    const roof = hub.units.get('roof');
+    const err = mkErr();
+    roof.client.send = async () => { roof.client.emit('error', err); throw err; };
+    await assert.rejects(hub.send(commands.power(true), { device: 'roof' }), (e) => e === err);
+    assert.equal(got.length, 1);
+    assert.equal(got[0].deviceId, 'roof');
+  });
+
+  await t.test('a pcm error carries the default id', () => {
+    const hub = makeHub2();
+    t.after(() => hub.dispose());
+    const got = collect(hub, NAMES.DEVICE_ERROR);
+    hub.pcm.emit('error', 1);
+    assert.equal(got.length, 1);
+    assert.equal(got[0].source, 'pcm');
+    assert.equal(got[0].deviceId, 'main');
+    assert.equal(got[0].message, 'ffmpeg exited with code 1');
+  });
+
+  await t.test('after the default unit changes, a pcm error carries the new default id', async () => {
+    const hub = makeHub2();
+    t.after(() => hub.dispose());
+    await hub.setDefaultUnit('roof');
+    const got = collect(hub, NAMES.DEVICE_ERROR);
+    hub.pcm.emit('error', 2);
+    assert.equal(got[0].deviceId, 'roof');
+  });
+
+  await t.test('a single-unit hub (v2 defaults) reports deviceId main', () => {
+    const hub = makeHub();
+    t.after(() => hub.dispose());
+    const got = collect(hub, NAMES.DEVICE_ERROR);
+    hub.client.emit('error', mkErr());
+    assert.equal(got[0].deviceId, 'main');
+  });
+});
+
+test('Hub#publish payload rules (S02)', async (t) => {
+  const hub = makeHub();
+  t.after(() => hub.dispose());
+
+  await t.test('null and undefined payloads are treated as {} and delivered as {at}', () => {
+    const got = collect(hub, NAMES.TRIGGER);
+    const before = Date.now();
+    hub.publish(NAMES.TRIGGER, null);
+    hub.publish(NAMES.TRIGGER, undefined);
+    hub.publish(NAMES.TRIGGER);
+    assert.equal(got.length, 3);
+    for (const p of got) {
+      assert.deepEqual(Object.keys(p), ['at']);
+      assert.ok(p.at >= before && p.at <= Date.now());
+    }
+    hub.removeAllListeners(NAMES.TRIGGER);
+  });
+
+  await t.test('a payload that is not a plain object throws TypeError and is not delivered', () => {
+    const got = collect(hub, NAMES.TRIGGER);
+    for (const bad of [5, 'x', [], [1], true, 0, '']) {
+      assert.throws(() => hub.publish(NAMES.TRIGGER, bad), TypeError, `payload ${JSON.stringify(bad)}`);
+    }
+    assert.equal(got.length, 0);
+    hub.removeAllListeners(NAMES.TRIGGER);
+  });
+
+  await t.test('an unknown type still throws TypeError first', () => {
+    assert.throws(() => hub.publish('nope', null), TypeError);
+  });
+});
+
+test('Hub#dispose clears timers (S02)', async (t) => {
+  await t.test('changed() then dispose() delivers no state-changed within 60 ms', async () => {
+    const hub = makeHub();
+    const got = collect(hub, NAMES.STATE_CHANGED);
+    hub.changed();
+    assert.ok(hub.pending, 'a debounce timer is pending');
+    hub.dispose();
+    assert.equal(hub.pending, null);
+    assert.equal(hub.disposed, true);
+    await wait(60);
+    assert.equal(got.length, 0);
+  });
+
+  await t.test('changed() after dispose() does nothing', async () => {
+    const hub = makeHub();
+    const got = collect(hub, NAMES.STATE_CHANGED);
+    hub.dispose();
+    hub.changed();
+    assert.equal(hub.pending, null);
+    await wait(60);
+    assert.equal(got.length, 0);
+  });
+
+  await t.test('dispose() clears fan-out timers', async () => {
+    const hub = makeHub();
+    assert.ok(hub.fanoutTimers instanceof Set, 'hub.fanoutTimers is a Set');
+    let fired = false;
+    hub.fanoutTimers.add(setTimeout(() => { fired = true; }, 20));
+    hub.dispose();
+    assert.equal(hub.fanoutTimers.size, 0);
+    await wait(60);
+    assert.equal(fired, false);
+  });
+
+  await t.test('dispose() clears the discovery interval and disposes every unit; a second dispose is harmless', async (tt) => {
+    const intervals = [];
+    const cleared = new Set();
+    const realSet = globalThis.setInterval;
+    const realClear = globalThis.clearInterval;
+    tt.mock.method(globalThis, 'setInterval', (...a) => { const h = realSet(...a); intervals.push(h); return h; });
+    tt.mock.method(globalThis, 'clearInterval', (h) => { cleared.add(h); return realClear(h); });
+    const hub = makeHub2();
+    tt.mock.method(hub, 'refreshDevices', async () => {});
+    await hub.start();
+    assert.ok(intervals.length >= 2, `schedule tick and discovery intervals were created (${intervals.length})`);
+    const closes = [...hub.units.values()].map((u) => tt.mock.method(u.client, 'close'));
+    hub.dispose();
+    for (const h of intervals) assert.ok(cleared.has(h), 'every interval created by the hub is cleared');
+    for (const c of closes) assert.equal(c.mock.callCount(), 1, 'each unit client is closed');
+    assert.doesNotThrow(() => hub.dispose());
+  });
+});
+
+test('compatibility getters map to the default unit (S02)', async (t) => {
+  await t.test('client, light and lastDeviceError follow the default unit', () => {
+    const hub = makeHub2();
+    t.after(() => hub.dispose());
+    const main = hub.units.get('main');
+    assert.strictEqual(hub.client, main.client);
+    assert.strictEqual(hub.light, main.light);
+    assert.strictEqual(hub.defaultUnit, main);
+    assert.equal(hub.lastDeviceError ?? null, null);
+    hub.units.get('roof').client.emit('error', Object.assign(new Error('roof only'), { code: 'X' }));
+    assert.equal(hub.lastDeviceError ?? null, null, 'another unit error does not show as the default error');
+    main.client.emit('error', Object.assign(new Error('main err'), { code: 'X' }));
+    assert.equal(hub.lastDeviceError, 'main err');
+  });
+
+  await t.test('monkeypatching hub.client.send affects the default unit only', async () => {
+    const hub = makeHub2();
+    t.after(() => hub.dispose());
+    const sent = [];
+    hub.client.send = async (p) => { sent.push(p); return 'OK'; };
+    hub.units.get('roof').client.send = async () => { throw new Error('roof must not be used'); };
+    await hub.setPower(true);
+    assert.deepEqual(sent, [commands.power(true)]);
+    assert.equal(hub.light.on, true);
+    assert.equal(hub.units.get('roof').light.on, false);
+  });
+
+  await t.test('after setDefaultUnit the getters follow the new default', async () => {
+    const hub = makeHub2();
+    t.after(() => hub.dispose());
+    await hub.setDefaultUnit('roof');
+    assert.strictEqual(hub.client, hub.units.get('roof').client);
+    assert.strictEqual(hub.light, hub.units.get('roof').light);
+  });
 });

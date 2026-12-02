@@ -126,3 +126,21 @@ export function expectGaps(entries, { min = 0, max = Infinity } = {}) {
     throw new assert.AssertionError({ message: `Gap outside [${min}, ${max}] ms:\n${bad.join('\n')}`, operator: 'expectGaps' });
   }
 }
+
+/**
+ * Merge several units' recordings into one timeline: [{t, cmd, unit}] sorted by t.
+ * `sources` maps a unit label to a recorder (anything with `.entries`) or to an entries array.
+ * Simulators started in the same process share the performance.now() clock, so their t values compare directly.
+ * Ties keep the order of `sources`, then the order within each recording (the sort is stable).
+ * @param {Record<string, {entries: {t:number, cmd:string}[]} | {t:number, cmd:string}[]>} sources
+ */
+export function mergeRecordings(sources) {
+  if (!sources || typeof sources !== 'object' || Array.isArray(sources)) throw new TypeError('mergeRecordings expects { unit: recorder }');
+  const out = [];
+  for (const [unit, src] of Object.entries(sources)) {
+    const entries = Array.isArray(src) ? src : src?.entries;
+    if (!Array.isArray(entries)) throw new TypeError(`mergeRecordings: ${unit} is not a recorder or an entries array`);
+    for (const e of entries) out.push({ t: e.t, cmd: e.cmd, unit });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}

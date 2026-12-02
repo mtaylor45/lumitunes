@@ -7,6 +7,7 @@ import { startSimulator } from '../sim/simulator.js';
 import WebSocket from 'ws';
 import { createServer } from '../src/server.js';
 import * as storeModule from '../src/store.js';
+import { commands } from '../src/device/commands.js';
 
 function writeWav(file, seconds) {
   const rate = 8000, n = rate * seconds;
@@ -138,11 +139,13 @@ test('end to end against the simulator', async (t) => {
   });
 });
 
-// The key list of Hub#state() at v0.1 (src/hub.js). /ws and /api/state must not change in S01.
+// The key list of Hub#state() at v0.1 (src/hub.js). S02 keeps these keys, in this order, and only appends.
 const V01_STATE_KEYS = [
   'device', 'light', 'effects', 'relays', 'showGpio', 'player', 'outputs', 'servers', 'discovering',
   'stations', 'scenes', 'schedules', 'sleepTimer', 'library', 'traffic', 'settings',
 ];
+const S02_STATE_KEYS = [...V01_STATE_KEYS, 'devices', 'defaultDevice', 'groups'];
+const V01_DEVICE_KEYS = ['name', 'host', 'port', 'localPort', 'tcpPort'];
 
 test('/ws frames keep the v0.1 shape and broadcast after a state change', async (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumitunes-ws-'));
@@ -162,7 +165,7 @@ test('/ws frames keep the v0.1 shape and broadcast after a state change', async 
   assert.ok(await until(() => frames.length >= 1, 3000), 'connect frame arrived');
   assert.deepEqual(Object.keys(frames[0]), ['type', 'state']);
   assert.equal(frames[0].type, 'state');
-  assert.deepEqual(Object.keys(frames[0].state), V01_STATE_KEYS);
+  assert.deepEqual(Object.keys(frames[0].state), S02_STATE_KEYS);
   assert.equal('schemaVersion' in frames[0].state, false);
 
   const before = frames.length;
@@ -174,10 +177,101 @@ test('/ws frames keep the v0.1 shape and broadcast after a state change', async 
   const bcast = frames.slice(before).find((f) => f.state?.light?.on === true);
   assert.deepEqual(Object.keys(bcast), ['type', 'state']);
   assert.equal(bcast.type, 'state');
-  assert.deepEqual(Object.keys(bcast.state), V01_STATE_KEYS);
+  assert.deepEqual(Object.keys(bcast.state), S02_STATE_KEYS);
 
   const rest = await (await fetch(`http://127.0.0.1:${app.port}/api/state`)).json();
-  assert.deepEqual(Object.keys(rest), V01_STATE_KEYS);
+  assert.deepEqual(Object.keys(rest), S02_STATE_KEYS);
+  assert.deepEqual(Object.keys(rest).slice(0, V01_STATE_KEYS.length), V01_STATE_KEYS, 'v0.1 keys keep their order');
+
+  // `device` keeps exactly its v0.1 fields: no id, effects or relays leak in.
+  assert.deepEqual(Object.keys(rest.device), V01_DEVICE_KEYS);
+  assert.deepEqual(rest.device, { name: 'LiteTunes', host: '127.0.0.1', port: sim.udpPort, localPort: 0, tcpPort: sim.tcpPort });
+  assert.deepEqual(Object.keys(frames[0].state.device), V01_DEVICE_KEYS);
+
+  // Appended keys on a single-unit install.
+  assert.equal(rest.defaultDevice, 'main');
+  assert.deepEqual(rest.groups, []);
+  assert.equal(rest.devices.length, 1);
+  assert.equal(rest.devices[0].id, 'main');
+  assert.equal(rest.devices[0].default, true);
+  assert.deepEqual(rest.devices[0].light, rest.light);
+  assert.deepEqual(rest.devices[0].effects, rest.effects);
+  assert.deepEqual(rest.devices[0].relays, rest.relays);
+  assert.deepEqual(rest.devices[0].traffic, rest.traffic);
+  assert.equal(rest.devices[0].lastError, null);
+  assert.equal('schemaVersion' in rest, false);
+});
+
+test('v0.1 routes with two units act only on the default unit', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumitunes-2u-'));
+  const simMain = await startSimulator({ udpPort: 0, tcpPort: 0, httpPort: 0, ssdp: false, host: '127.0.0.1' });
+  const simRoof = await startSimulator({ udpPort: 0, tcpPort: 0, httpPort: 0, ssdp: false, host: '127.0.0.1' });
+  const dataDir = path.join(tmp, 'data');
+  fs.mkdirSync(dataDir);
+  // The DEFAULT is the second unit in the list, so "first unit" and "default unit" are not the same thing.
+  const unit = (id, name, sim) => ({ id, name, host: '127.0.0.1', port: sim.udpPort, localPort: 0, tcpPort: sim.tcpPort });
+  fs.writeFileSync(path.join(dataDir, 'lumitunes.json'), JSON.stringify({
+    schemaVersion: 2,
+    defaultDevice: 'roof',
+    devices: [unit('main', 'Main', simMain), unit('roof', 'Roof', simRoof)],
+    groups: [],
+  }));
+  const app = await createServer({ port: 0, dataDir, musicDir: path.join(tmp, 'music') });
+  t.after(async () => { await app.close(); await simRoof.close(); await simMain.close(); });
+  const call = async (method, p, body) => {
+    const res = await fetch(`http://127.0.0.1:${app.port}${p}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+    const json = await res.json();
+    assert.ok(res.ok, `${method} ${p}: ${res.status} ${json.error}`);
+    return json;
+  };
+
+  const before = await call('GET', '/api/state');
+  assert.equal(before.defaultDevice, 'roof');
+  assert.deepEqual(before.devices.map((d) => [d.id, d.default]), [['main', false], ['roof', true]]);
+  assert.deepEqual(before.device, { name: 'Roof', host: '127.0.0.1', port: simRoof.udpPort, localPort: 0, tcpPort: simRoof.tcpPort }, 'state.device is the default unit');
+
+  await call('POST', '/api/light/power', { on: true });
+  await call('POST', '/api/light/effect', { n: 3 });
+  await call('POST', '/api/light/next-effect');
+  await call('POST', '/api/light/timer', { hours: 2 });
+  await call('POST', '/api/relays/1', { on: true });
+  await call('POST', '/api/gpio', { pin: 16, value: 1 });
+  await call('POST', '/api/raw', { command: commands.relay(2, true) });
+  await call('DELETE', '/api/light/timer');
+  await call('PUT', '/api/effects/3', { name: 'Roof chase', favorite: true });
+  await call('PUT', '/api/relay-config/3', { name: 'Roof lamp', enabled: true });
+
+  const expected = [
+    commands.power(true), commands.effect(3), commands.effect(4), commands.timerHours(2),
+    commands.relay(1, true), commands.gpio(16, 1), commands.relay(2, true),
+  ];
+  assert.ok(await until(() => simRoof.device.commands.length >= expected.length, 4000), `roof saw ${JSON.stringify(simRoof.device.commands)}`);
+  await wait(250); // a leak to the other unit would have arrived by now
+  assert.deepEqual(simRoof.device.commands, expected);
+  assert.deepEqual(simMain.device.commands, [], 'the non-default unit received nothing');
+
+  const after = await call('GET', '/api/state');
+  const main = after.devices.find((d) => d.id === 'main');
+  const roof = after.devices.find((d) => d.id === 'roof');
+  // The v0.1 keys mirror the default unit's entry in devices[].
+  assert.deepEqual(after.light, roof.light);
+  assert.deepEqual(after.effects, roof.effects);
+  assert.deepEqual(after.relays, roof.relays);
+  assert.deepEqual(after.traffic, roof.traffic);
+  assert.equal(after.light.effect, 4);
+  assert.equal(after.relays[0].on, true);
+  assert.equal(after.relays[2].name, 'Roof lamp');
+  assert.equal(after.effects[2].name, 'Roof chase');
+  assert.ok(after.traffic.length > 0);
+  // The other unit is untouched.
+  assert.equal(main.light.on, false);
+  assert.equal(main.light.effect, 1);
+  assert.deepEqual(main.light.relays, Array(6).fill(false));
+  assert.deepEqual(main.traffic, []);
+  assert.equal(main.effects[2].name, 'Effect 3');
+  assert.equal(main.relays[2].name, 'Socket 3');
+  assert.deepEqual(Object.keys(after), S02_STATE_KEYS);
+  assert.deepEqual(Object.keys(after.device), V01_DEVICE_KEYS);
 });
 
 test('createServer rejects with StoreError for a corrupt data dir and leaves the file alone', async () => {

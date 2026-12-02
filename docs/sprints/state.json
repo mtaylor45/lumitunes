@@ -191,7 +191,7 @@
       "completedAt": null,
       "baseCommit": "9e0775029cd8fc262f80c9e20d02790c877d8785",
       "pr": null,
-      "agentDispatches": 5,
+      "agentDispatches": 6,
       "modelLog": [
         {
           "agent": "lt-architect",
@@ -227,6 +227,13 @@
           "planned": "sonnet",
           "chosen": "sonnet",
           "reason": "medium; doc only, parallel"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "F1 split app.js into modules",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "normal; medium"
         }
       ],
       "usageLog": [
@@ -254,6 +261,16 @@
             "rateLimit": "allowed",
             "contextPct": 30,
             "costUsd": 13.76
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:51:43Z",
+          "gate": "lt-frontend-dev F1",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 32,
+            "costUsd": 16.73
           },
           "mode": "normal"
         }

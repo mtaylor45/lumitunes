@@ -3,6 +3,7 @@
 //
 //   node sim/simulator.js            # UDP 48899, TCP 48898, HTTP 49152, answers SSDP
 //   SIM_UDP=58899 SIM_HTTP=0 node sim/simulator.js
+//   SIM_UUID=uuid:… SIM_NAME='Roof (simulated)' node sim/simulator.js   # a second unit needs its own UDN
 import dgram from 'node:dgram';
 import net from 'node:net';
 import http from 'node:http';
@@ -13,7 +14,16 @@ import { parser } from '../src/upnp/xml.js';
 import { hmsToSeconds, secondsToHms } from '../src/upnp/didl.js';
 import { createRecorder } from './recorder.js';
 
-export async function startSimulator({ udpPort = 48899, tcpPort = 48898, httpPort = 49152, ssdp = true, host = '0.0.0.0', name = 'LiteTunes Speaker (simulated)', recorderLimit = 10000 } = {}) {
+export const DEFAULT_SIM_UUID = 'uuid:5a1e7e00-11fe-4000-8000-00000000c0de';
+export const DEFAULT_SIM_NAME = 'LiteTunes Speaker (simulated)';
+
+const xmlText = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+export async function startSimulator({ udpPort = 48899, tcpPort = 48898, httpPort = 49152, ssdp = true, host = '0.0.0.0', name = DEFAULT_SIM_NAME, uuid = DEFAULT_SIM_UUID, recorderLimit = 10000 } = {}) {
+  // The UDN identifies the renderer in Hub#devices (UPnP map), so several sims must each have their own.
+  if (typeof uuid !== 'string' || !uuid) throw new TypeError('uuid must be a non-empty string');
+  if (!uuid.startsWith('uuid:')) uuid = `uuid:${uuid}`;
+  name = String(name);
   const events = new EventEmitter();
   const recorder = createRecorder({ limit: recorderLimit });
   const device = { on: false, effect: 0, timer: null, relays: {}, gpio: {}, sound: false, rate: null, pcmBytes: 0, commands: [] };
@@ -47,7 +57,6 @@ export async function startSimulator({ udpPort = 48899, tcpPort = 48898, httpPor
   await new Promise((res) => tcp.listen(tcpPort, host, res));
 
   // ---- DLNA renderer
-  const uuid = 'uuid:5a1e7e00-11fe-4000-8000-00000000c0de';
   const position = () => (r.state === 'PLAYING' ? r.offset + (Date.now() - r.startedAt) / 1000 : r.offset);
   const tick = () => {
     if (r.state === 'PLAYING' && r.duration && position() >= r.duration) { r.state = 'STOPPED'; r.offset = 0; events.emit('ended'); }
@@ -56,7 +65,7 @@ export async function startSimulator({ udpPort = 48899, tcpPort = 48898, httpPor
   const description = (base) => `<?xml version="1.0"?>
 <root xmlns="urn:schemas-upnp-org:device-1-0"><specVersion><major>1</major><minor>0</minor></specVersion>
 <URLBase>${base}</URLBase><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>
-<friendlyName>${name}</friendlyName><manufacturer>Sylvania (sim)</manufacturer><modelName>LiteTunes</modelName><UDN>${uuid}</UDN>
+<friendlyName>${xmlText(name)}</friendlyName><manufacturer>Sylvania (sim)</manufacturer><modelName>LiteTunes</modelName><UDN>${xmlText(uuid)}</UDN>
 <serviceList>
 <service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><serviceId>urn:upnp-org:serviceId:AVTransport</serviceId><controlURL>/avt</controlURL><eventSubURL>/evt</eventSubURL><SCPDURL>/avt.xml</SCPDURL></service>
 <service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType><serviceId>urn:upnp-org:serviceId:RenderingControl</serviceId><controlURL>/rc</controlURL><eventSubURL>/evt</eventSubURL><SCPDURL>/rc.xml</SCPDURL></service>
@@ -115,7 +124,7 @@ export async function startSimulator({ udpPort = 48899, tcpPort = 48898, httpPor
   }
 
   return {
-    device, renderer: r, events, recorder, location,
+    device, renderer: r, events, recorder, location, uuid, name,
     udpPort: udp.address().port, tcpPort: tcp.address().port, httpPort: actualHttp,
     async close() {
       clearInterval(tickTimer);
@@ -128,8 +137,9 @@ export async function startSimulator({ udpPort = 48899, tcpPort = 48898, httpPor
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const sim = await startSimulator({
     udpPort: Number(process.env.SIM_UDP ?? 48899), tcpPort: Number(process.env.SIM_TCP ?? 48898), httpPort: Number(process.env.SIM_HTTP ?? 49152),
+    uuid: process.env.SIM_UUID || undefined, name: process.env.SIM_NAME || undefined,
   });
-  console.log(`LiteTunes simulator: UDP ${sim.udpPort}, PCM TCP ${sim.tcpPort}, renderer ${sim.location}`);
+  console.log(`LiteTunes simulator "${sim.name}" (${sim.uuid}): UDP ${sim.udpPort}, PCM TCP ${sim.tcpPort}, renderer ${sim.location}`);
   sim.events.on('command', (c) => console.log('[udp]', c));
   sim.events.on('soap', (a) => a.startsWith('Get') || console.log('[dlna]', a));
 }
