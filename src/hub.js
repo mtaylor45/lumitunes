@@ -1,33 +1,34 @@
 import os from 'node:os';
 import { EventEmitter } from 'node:events';
-import { LiteTunesClient } from './device/udp.js';
 import { PcmStreamer } from './device/pcm.js';
-import { commands, DEVICE_TIMER_HOURS, EFFECT_COUNT } from './device/commands.js';
+import { DEVICE_TIMER_HOURS, EFFECT_COUNT } from './device/commands.js';
 import { discover, describe } from './upnp/ssdp.js';
 import { browse } from './upnp/soap.js';
 import { parseDidl } from './upnp/didl.js';
 import { Player } from './player.js';
-import { Store } from './store.js';
+import { Store, DEVICE_ID_RE, deviceDefaults } from './store.js';
+import { Unit, resolveTargets, fanOut, RegistryError, UnknownDeviceError } from './units.js';
 import { EVENTS } from './events.js';
 
 const EVENT_NAMES = new Set(Object.values(EVENTS));
 
 /** Everything the API needs: device, light state, music, scenes and schedules. */
 export class Hub extends EventEmitter {
-  constructor({ store, library, port }) {
+  constructor({ store, library, port, gapMs }) {
     super();
     this.store = store;
     this.library = library;
     this.httpPort = port;
-    const d = store.data.device;
-    this.client = new LiteTunesClient({ host: d.host, port: d.port, localPort: d.localPort });
+    this.gapMs = gapMs;
+    this.disposed = false;
+    this.fanoutTimers = new Set();
     this.reportedErrors = new WeakSet(); // a bind failure arrives as both a socket 'error' and a send rejection
-    this.client.on('error', (e) => { this.lastDeviceError = e.message; this.changed(); this.#reportUdpError(e); });
-    this.pcm = new PcmStreamer(this.client, { tcpPort: d.tcpPort });
+    this.units = new Map(); // LiteTunes light controllers by id, in store order
+    for (const cfg of store.data.devices) this.#attach(new Unit(cfg, { gapMs }));
+    const d = this.defaultUnit.config;
+    this.pcm = new PcmStreamer(this.defaultUnit.client, { tcpPort: d.tcpPort });
     // Without a listener, a non-zero ffmpeg exit would throw ERR_UNHANDLED_ERROR.
-    this.pcm.on('error', (code) => this.publish(EVENTS.DEVICE_ERROR, { source: 'pcm', message: `ffmpeg exited with code ${code}`, code }));
-    // The device cannot report state, so this is optimistic (what we last told it).
-    this.light = { on: false, effect: 1, relays: Array(6).fill(false), timer: null, lastCommandAt: null };
+    this.pcm.on('error', (code) => this.publish(EVENTS.DEVICE_ERROR, { source: 'pcm', message: `ffmpeg exited with code ${code}`, code, deviceId: this.defaultUnit.id }));
     this.devices = new Map(); // UPnP devices by id
     this.discovering = false;
     this.player = new Player({ resolveTrack: (t) => this.resolveTrack(t), pcm: this.pcm });
@@ -36,21 +37,53 @@ export class Hub extends EventEmitter {
     this.sleepTimer = null;
     this.firedKeys = new Set();
     this.scheduleTimer = setInterval(() => this.tickSchedules(), 15000);
+    this.discoveryTimer = null;
     this.pending = null;
+  }
+
+  #attach(unit) {
+    unit.client.on('error', (e) => { unit.lastError = e.message; this.changed(); this.#reportUdpError(e, undefined, unit.id); });
+    unit.on('send-error', (e, payload) => this.#reportUdpError(e, payload, unit.id));
+    unit.on('change', () => this.changed());
+    this.units.set(unit.id, unit);
+  }
+
+  get defaultUnit() { return this.units.get(this.store.data.defaultDevice) ?? this.units.values().next().value; }
+  get client() { return this.defaultUnit.client; }
+  get light() { return this.defaultUnit.light; }
+  get lastDeviceError() { return this.defaultUnit.lastError; }
+
+  unit(id) {
+    const u = this.units.get(id);
+    if (!u) throw new UnknownDeviceError(id);
+    return u;
+  }
+
+  #unitFor(device) { return device === undefined || device === null || device === '' ? this.defaultUnit : this.unit(device); }
+
+  resolve(device, staggerMs) {
+    if (staggerMs !== undefined && staggerMs !== null && (!Number.isInteger(staggerMs) || staggerMs < 0 || staggerMs > 5000)) {
+      throw new RegistryError(400, 'staggerMs must be an integer from 0 to 5000');
+    }
+    return resolveTargets(device, { units: this.units, groups: this.store.data.groups, defaultId: this.defaultUnit.id, staggerMs });
   }
 
   async start() {
     this.library.scan().then(() => this.changed());
     await this.refreshDevices().catch(() => {});
-    setInterval(() => this.refreshDevices().catch(() => {}), 5 * 60 * 1000).unref();
+    if (this.disposed) return;
+    this.discoveryTimer = setInterval(() => this.refreshDevices().catch(() => {}), 5 * 60 * 1000);
+    this.discoveryTimer.unref?.();
   }
 
   /**
    * The only way to emit a bus event (see src/events.js). Listener failures are logged, never thrown,
    * so a bad subscriber cannot fail the caller.
    */
-  publish(type, payload = {}) {
+  publish(type, payload) {
     if (!EVENT_NAMES.has(type)) throw new TypeError(`Unknown bus event: ${type}`);
+    if (payload === undefined || payload === null) payload = {};
+    else if (typeof payload !== 'object' || Array.isArray(payload)) throw new TypeError(`Bus event payload must be an object, got ${Array.isArray(payload) ? 'array' : typeof payload}`);
     const event = payload.at === undefined ? { ...payload, at: Date.now() } : payload;
     for (const listener of this.rawListeners(type)) {
       try {
@@ -62,28 +95,32 @@ export class Hub extends EventEmitter {
     }
   }
 
-  #reportUdpError(e, command) {
+  #reportUdpError(e, command, deviceId) {
     if (e && typeof e === 'object') {
       if (this.reportedErrors.has(e)) return;
       this.reportedErrors.add(e);
     }
-    const payload = { source: 'udp', message: e?.message ?? String(e), code: e?.code };
+    const payload = { source: 'udp', message: e?.message ?? String(e), code: e?.code, deviceId };
     if (command !== undefined) payload.command = command;
     this.publish(EVENTS.DEVICE_ERROR, payload);
   }
 
   changed() {
-    if (this.pending) return;
+    if (this.disposed || this.pending) return;
     this.pending = setTimeout(() => { this.pending = null; this.publish(EVENTS.STATE_CHANGED, { state: this.state() }); }, 30);
   }
 
+  snapshotUnit(u) { return { ...u.snapshot(), default: u.id === this.defaultUnit.id }; }
+
   state() {
     const s = this.store.data;
+    const du = this.defaultUnit;
+    const c = du.config;
     return {
-      device: s.device,
-      light: this.light,
-      effects: s.effects,
-      relays: s.relays.map((r) => ({ ...r, on: this.light.relays[r.ch - 1] })),
+      device: { name: c.name, host: c.host, port: c.port, localPort: c.localPort, tcpPort: c.tcpPort },
+      light: du.light,
+      effects: c.effects,
+      relays: c.relays.map((r) => ({ ...r, on: du.light.relays[r.ch - 1] })),
       showGpio: s.showGpio,
       player: this.player.snapshot(),
       outputs: this.outputs(),
@@ -94,58 +131,31 @@ export class Hub extends EventEmitter {
       schedules: s.schedules,
       sleepTimer: this.sleepTimer && { endsAt: this.sleepTimer.endsAt, minutes: this.sleepTimer.minutes },
       library: { count: this.library.tracks.size, scanning: this.library.scanning, scannedAt: this.library.scannedAt },
-      traffic: this.client.log.slice(-25),
+      traffic: du.client.log.slice(-25),
       settings: { publicBaseUrl: s.publicBaseUrl, output: s.output, baseUrl: this.baseUrl() },
+      devices: [...this.units.values()].map((u) => this.snapshotUnit(u)),
+      defaultDevice: du.id,
+      groups: s.groups,
     };
   }
 
   // ---------------------------------------------------------------- device
-  async send(payload) {
-    let reply;
-    try {
-      reply = await this.client.send(payload);
-    } catch (e) {
-      this.#reportUdpError(e, payload);
-      throw e;
-    }
-    this.light.lastCommandAt = Date.now();
-    this.changed();
-    return reply;
-  }
+  send(payload, { device } = {}) { return this.#unitFor(device).send(payload); }
+  setPower(on, { device } = {}) { return this.#unitFor(device).setPower(on); }
+  setEffect(n, { device } = {}) { return this.#unitFor(device).setEffect(n); }
+  setRelay(ch, on, { device } = {}) { return this.#unitFor(device).setRelay(ch, on); }
+  setGpio(pin, value, { device } = {}) { return this.#unitFor(device).setGpio(pin, value); }
 
-  async setPower(on) {
-    await this.send(commands.power(on));
-    this.light.on = !!on;
-    if (!on) { this.light.timer = null; }
-    this.changed();
-  }
-
-  async setEffect(n) {
-    if (n < 1 || n > EFFECT_COUNT) throw new RangeError('effect 1-10');
-    // The original app only sends CHOICE; most units need the show running, so start it first.
-    if (!this.light.on) await this.setPower(true);
-    await this.send(commands.effect(n));
-    this.light.effect = n;
-    this.changed();
-  }
-
-  async setRelay(ch, on) {
-    await this.send(commands.relay(ch, on));
-    this.light.relays[ch - 1] = !!on;
-    this.changed();
-  }
-
-  async setGpio(pin, value) { return this.send(commands.gpio(pin, value)); }
-
-  /** Sleep timer: uses the device's own timer for 1/2/4/8/12 h, plus a server timer for any duration. */
-  async setSleepTimer(minutes, { fadeMusic = true } = {}) {
+  /**
+   * Sleep timer: uses the device's own timer for 1/2/4/8/12 h, plus one server timer for any duration.
+   * `device`/`staggerMs` pick the target units (default: the default unit).
+   */
+  async setSleepTimer(minutes, { fadeMusic = true, device, staggerMs } = {}) {
     this.clearSleepTimer();
     if (!minutes) { this.changed(); return; }
+    const targets = this.resolve(device, staggerMs);
     const hours = minutes / 60;
-    if (DEVICE_TIMER_HOURS.includes(hours)) {
-      await this.send(commands.timerHours(hours));
-      this.light.on = true;
-    }
+    if (DEVICE_TIMER_HOURS.includes(hours)) await fanOut(targets, (u) => u.setTimerHours(hours), { timers: this.fanoutTimers });
     const endsAt = Date.now() + minutes * 60000;
     const fadeMs = Math.min(5 * 60000, minutes * 60000 / 3);
     const fadeT = fadeMusic && this.player.status === 'playing'
@@ -153,24 +163,145 @@ export class Hub extends EventEmitter {
     const t = setTimeout(async () => {
       this.sleepTimer = null;
       await this.player.stop().catch(() => {});
-      await this.setPower(false).catch(() => {});
+      await fanOut(targets, (u) => u.setPower(false), { timers: this.fanoutTimers }).catch(() => {});
     }, minutes * 60000);
-    this.sleepTimer = { endsAt, minutes, t, fadeT };
-    this.light.timer = { endsAt };
+    this.sleepTimer = { endsAt, minutes, t, fadeT, targets: targets.map((x) => x.unit.id) };
+    for (const { unit } of targets) unit.light.timer = { endsAt };
     this.changed();
   }
 
   clearSleepTimer() {
     if (this.sleepTimer) { clearTimeout(this.sleepTimer.t); clearTimeout(this.sleepTimer.fadeT); }
     this.sleepTimer = null;
-    this.light.timer = null;
+    for (const u of this.units.values()) u.light.timer = null;
   }
 
-  reconfigureDevice(patch) {
-    Object.assign(this.store.data.device, patch);
-    const d = this.store.data.device;
-    this.client.configure({ host: d.host, port: Number(d.port), localPort: Number(d.localPort) });
-    this.pcm.tcpPort = Number(d.tcpPort);
+  // ---------------------------------------------------------------- units and groups
+  #checkPort(v, name, { min = 0 } = {}) {
+    const n = Number(v);
+    if (v === '' || v === null || !Number.isInteger(n) || n < min || n > 65535) throw new RegistryError(400, `${name} must be an integer from ${min} to 65535`);
+    return n;
+  }
+
+  #cleanUnitFields(src, base) {
+    const out = {};
+    if (src.name !== undefined || !base) {
+      if (typeof src.name !== 'string' || !src.name.trim()) throw new RegistryError(400, 'name required');
+      out.name = src.name.trim().slice(0, 40);
+    }
+    if (src.host !== undefined || !base) {
+      if (typeof src.host !== 'string' || !src.host.trim()) throw new RegistryError(400, 'host required');
+      out.host = src.host.trim();
+    }
+    if (src.port !== undefined) out.port = this.#checkPort(src.port, 'port', { min: 1 });
+    if (src.localPort !== undefined) out.localPort = this.#checkPort(src.localPort, 'localPort');
+    if (src.tcpPort !== undefined) out.tcpPort = this.#checkPort(src.tcpPort, 'tcpPort', { min: 1 });
+    return out;
+  }
+
+  #checkSockets(cfg, selfId) {
+    for (const u of this.units.values()) {
+      if (u.id === selfId) continue;
+      if (u.config.host === cfg.host && Number(u.config.port) === Number(cfg.port)) throw new RegistryError(409, `${cfg.host}:${cfg.port} is already used by device ${u.id}`);
+      if (Number(cfg.localPort) !== 0 && Number(u.config.localPort) === Number(cfg.localPort)) throw new RegistryError(409, `Local port ${cfg.localPort} is already used by device ${u.id}`);
+    }
+  }
+
+  #idTaken(id) { return id === '*' || this.units.has(id) || this.store.data.groups.some((g) => g.id === id); }
+
+  #slug(name) {
+    const base = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32).replace(/-+$/, '') || 'device';
+    let id = base;
+    for (let i = 2; this.#idTaken(id); i++) { const suffix = `-${i}`; id = base.slice(0, 32 - suffix.length) + suffix; }
+    return id;
+  }
+
+  addUnit(cfg = {}) {
+    if (this.units.size >= 16) throw new RegistryError(409, 'At most 16 devices');
+    const fields = this.#cleanUnitFields(cfg, null);
+    let id;
+    if (cfg.id !== undefined) {
+      id = cfg.id;
+      if (typeof id !== 'string' || !DEVICE_ID_RE.test(id)) throw new RegistryError(400, 'invalid device id');
+      if (this.#idTaken(id)) throw new RegistryError(409, `id ${id} is already in use`);
+    } else id = this.#slug(fields.name);
+    const config = { ...deviceDefaults(id), id, localPort: 0, ...fields };
+    this.#checkSockets(config, null);
+    this.store.data.devices.push(config);
+    const unit = new Unit(config, { gapMs: this.gapMs });
+    this.#attach(unit);
+    this.store.save();
+    this.changed();
+    return this.snapshotUnit(unit);
+  }
+
+  updateUnit(id, patch = {}) {
+    const unit = this.unit(id);
+    const fields = this.#cleanUnitFields(patch, unit.config);
+    this.#checkSockets({ ...unit.config, ...fields }, id);
+    unit.reconfigure(fields);
+    if (unit.id === this.defaultUnit.id) this.pcm.tcpPort = Number(unit.config.tcpPort);
+    this.store.save();
+    this.changed();
+    return this.snapshotUnit(unit);
+  }
+
+  reconfigureDevice(patch) { return this.updateUnit(this.defaultUnit.id, patch); }
+
+  removeUnit(id) {
+    const unit = this.unit(id);
+    if (id === this.defaultUnit.id) throw new RegistryError(409, 'The default device cannot be removed; make another device the default first');
+    const list = this.store.data.devices;
+    list.splice(list.indexOf(unit.config), 1);
+    this.units.delete(id);
+    for (const g of this.store.data.groups) g.members = g.members.filter((m) => m.device !== id);
+    if (this.sleepTimer) this.sleepTimer.targets = this.sleepTimer.targets.filter((x) => x !== id);
+    unit.dispose();
+    this.store.save();
+    this.changed();
+  }
+
+  async setDefaultUnit(id) {
+    const unit = this.unit(id);
+    if (this.player.output?.kind === 'pcm') await this.player.stop().catch(() => {});
+    this.store.data.defaultDevice = id;
+    this.pcm.client = unit.client;
+    this.pcm.tcpPort = Number(unit.config.tcpPort);
+    this.store.save();
+    this.changed();
+  }
+
+  saveGroup(g = {}) {
+    if (typeof g.name !== 'string' || !g.name.trim()) throw new RegistryError(400, 'name required');
+    if (!Array.isArray(g.members)) throw new RegistryError(400, 'members required');
+    const groups = this.store.data.groups;
+    const existing = g.id !== undefined ? groups.find((x) => x.id === g.id) : undefined;
+    let id = g.id;
+    if (id === undefined) id = this.#slug(g.name);
+    else if (typeof id !== 'string' || !DEVICE_ID_RE.test(id)) throw new RegistryError(400, 'invalid group id');
+    else if (!existing && this.#idTaken(id)) throw new RegistryError(409, `id ${id} is already in use`);
+    else if (this.units.has(id)) throw new RegistryError(409, `id ${id} is already in use`);
+    const seen = new Set();
+    const members = g.members.map((m) => {
+      if (!m || typeof m.device !== 'string' || !this.units.has(m.device)) throw new RegistryError(400, `Unknown group member: ${m?.device}`);
+      if (seen.has(m.device)) throw new RegistryError(400, `Duplicate group member: ${m.device}`);
+      seen.add(m.device);
+      const offsetMs = m.offsetMs === undefined ? 0 : m.offsetMs;
+      if (!Number.isInteger(offsetMs) || offsetMs < 0 || offsetMs > 10000) throw new RegistryError(400, 'offsetMs must be an integer from 0 to 10000');
+      return { device: m.device, offsetMs };
+    });
+    const group = { id, name: g.name.trim().slice(0, 40), members };
+    if (existing) groups[groups.indexOf(existing)] = group; else groups.push(group);
+    this.store.save();
+    this.changed();
+    return group;
+  }
+
+  removeGroup(id) {
+    const groups = this.store.data.groups;
+    const i = groups.findIndex((g) => g.id === id);
+    if (i < 0) throw new RegistryError(404, `Unknown group: ${id}`);
+    groups.splice(i, 1);
     this.store.save();
     this.changed();
   }
@@ -179,7 +310,7 @@ export class Hub extends EventEmitter {
   baseUrl() {
     if (this.store.data.publicBaseUrl) return this.store.data.publicBaseUrl.replace(/\/$/, '');
     // Pick the LAN address on the same subnet as the speaker if possible.
-    const target = this.store.data.device.host.split('.').slice(0, 3).join('.');
+    const target = this.defaultUnit.config.host.split('.').slice(0, 3).join('.');
     const addrs = Object.values(os.networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal);
     const best = addrs.find((a) => a.address.startsWith(target)) || addrs[0];
     return `http://${best?.address || '127.0.0.1'}:${this.httpPort}`;
@@ -228,7 +359,7 @@ export class Hub extends EventEmitter {
     const preferred = renderers.find((r) => r.id === pref.id)
       || renderers.find((r) => r.location === pref.location)
       // Prefer a renderer living at the LiteTunes address, like the original app's "first renderer".
-      || renderers.find((r) => new URL(r.location).hostname === this.store.data.device.host)
+      || renderers.find((r) => new URL(r.location).hostname === this.defaultUnit.config.host)
       || renderers[0];
     if (preferred) await this.player.setOutput(preferred);
   }
@@ -271,16 +402,36 @@ export class Hub extends EventEmitter {
   }
 
   // ---------------------------------------------------------------- scenes & schedules
+  #validateActions(actions, seen = new Set()) {
+    const plan = actions.map((a) => {
+      if (a.type === 'effect') {
+        const n = Number(a.n);
+        if (n < 1 || n > EFFECT_COUNT) throw new RangeError('effect 1-10');
+      }
+      if (['power', 'effect', 'relay', 'relaysAll', 'sleep'].includes(a.type)) return this.resolve(a.device, a.staggerMs);
+      if (a.type === 'scene' && !seen.has(a.id)) {
+        const sc = this.store.data.scenes.find((x) => x.id === a.id);
+        if (sc && a.id !== this.runningSceneId) this.#validateActions(sc.actions, new Set([...seen, a.id]));
+      }
+      return null;
+    });
+    return plan;
+  }
+
   async runActions(actions = []) {
-    for (const a of actions) {
+    // Resolve every target first: an unknown id fails with 404 before any command is sent.
+    const plan = this.#validateActions(actions);
+    const fan = (targets, fn) => fanOut(targets, fn, { timers: this.fanoutTimers });
+    for (const [i, a] of actions.entries()) {
+      const targets = plan[i];
       switch (a.type) {
-        case 'power': await this.setPower(a.on); break;
-        case 'effect': await this.setEffect(Number(a.n)); break;
-        case 'relay': await this.setRelay(Number(a.ch), a.on); break;
+        case 'power': await fan(targets, (u) => u.setPower(a.on)); break;
+        case 'effect': await fan(targets, (u) => u.setEffect(Number(a.n))); break;
+        case 'relay': await fan(targets, (u) => u.setRelay(Number(a.ch), a.on)); break;
         case 'relaysAll':
-          for (const r of this.store.data.relays.filter((x) => x.enabled)) await this.setRelay(r.ch, a.on);
+          await fan(targets, async (u) => { for (const r of u.config.relays.filter((x) => x.enabled)) await u.setRelay(r.ch, a.on); });
           break;
-        case 'sleep': await this.setSleepTimer(Number(a.minutes)); break;
+        case 'sleep': await this.setSleepTimer(Number(a.minutes), { device: a.device, staggerMs: a.staggerMs }); break;
         case 'volume': await this.player.setVolume(a.value).catch(() => {}); break;
         case 'volumeRamp': this.player.rampVolume(Number(a.to), Number(a.minutes) * 60000); break;
         case 'play':
@@ -342,9 +493,16 @@ export class Hub extends EventEmitter {
   }
 
   dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    clearTimeout(this.pending);
+    this.pending = null;
     clearInterval(this.scheduleTimer);
+    clearInterval(this.discoveryTimer);
+    for (const h of this.fanoutTimers) clearTimeout(h);
+    this.fanoutTimers.clear();
     this.clearSleepTimer();
     this.player.dispose();
-    this.client.close();
+    for (const u of this.units.values()) u.dispose();
   }
 }

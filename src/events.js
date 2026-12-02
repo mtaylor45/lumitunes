@@ -21,6 +21,6 @@ export const EVENTS = Object.freeze({
 
 /** (S11 emits) @typedef {{at:number, id:string, source:'webhook'|'mqtt'|'ha'|'manual', payload?:object}} Trigger */
 
-/** (deviceId: S02) @typedef {{at:number, source:'udp'|'pcm', message:string, code?:string|number, command?:string, deviceId?:string}} DeviceError */
+/** deviceId is always present (the default device's id for pcm errors). @typedef {{at:number, source:'udp'|'pcm', message:string, code?:string|number, command?:string, deviceId:string}} DeviceError */
 
 /** state = Hub#state(), unchanged shape. @typedef {{at:number, state:object}} StateChanged */

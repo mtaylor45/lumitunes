@@ -51,39 +51,67 @@ export function buildRoutes(hub) {
     [`PUT /api/${kind}/:id`]: (p, b) => hub.upsert(kind, { ...b, id: p.id }),
     [`DELETE /api/${kind}/:id`]: (p) => hub.remove(kind, p.id),
   });
+  /** The light routes, once for the v0.1 paths and once per device. `pick(params)` returns the target unit. */
+  function lightRoutes(prefix, pick) {
+    return {
+      [`POST ${prefix}/light/power`]: (p, b) => { const u = pick(p); return u.setPower(b.on ?? !u.light.on); },
+      [`POST ${prefix}/light/effect`]: (p, b) => pick(p).setEffect(Number(b.n)),
+      [`POST ${prefix}/light/next-effect`]: (p) => { const u = pick(p); return u.setEffect((u.light.effect % 10) + 1); },
+      [`POST ${prefix}/light/timer`]: (p, b) => hub.setSleepTimer(Number(b.minutes ?? Number(b.hours) * 60), { device: pick(p).id }),
+      [`DELETE ${prefix}/light/timer`]: (p) => { pick(p); hub.clearSleepTimer(); hub.changed(); },
+      [`POST ${prefix}/relays/:ch`]: (p, b) => { const u = pick(p); return u.setRelay(Number(p.ch), b.on ?? !u.light.relays[p.ch - 1]); },
+      [`POST ${prefix}/gpio`]: async (p, b) => ({ reply: await pick(p).setGpio(Number(b.pin), Number(b.value)) }),
+      [`POST ${prefix}/raw`]: async (p, b) => {
+        if (typeof b.command !== 'string' || !b.command || b.command.length > 200) throw new HttpError(400, 'command required');
+        return { reply: await pick(p).send(b.command) };
+      },
+      [`PUT ${prefix}/effects/:n`]: (p, b) => {
+        const e = pick(p).config.effects[Number(p.n) - 1];
+        if (!e) throw new HttpError(404, 'no such effect');
+        Object.assign(e, { name: String(b.name ?? e.name).slice(0, 40), favorite: b.favorite ?? e.favorite, colors: b.colors ?? e.colors });
+        store.save(); hub.changed(); return e;
+      },
+      [`PUT ${prefix}/relay-config/:ch`]: (p, b) => {
+        const r = pick(p).config.relays[Number(p.ch) - 1];
+        if (!r) throw new HttpError(404, 'no such relay');
+        Object.assign(r, { name: String(b.name ?? r.name).slice(0, 40), enabled: b.enabled ?? r.enabled });
+        store.save(); hub.changed(); return r;
+      },
+    };
+  }
   return {
     'GET /api/state': () => hub.state(),
     'GET /api/health': () => ({ ok: true }),
 
-    // Light & device
-    'POST /api/light/power': (_, b) => hub.setPower(b.on ?? !hub.light.on),
-    'POST /api/light/effect': (_, b) => hub.setEffect(Number(b.n)),
-    'POST /api/light/next-effect': () => hub.setEffect((hub.light.effect % 10) + 1),
-    'POST /api/light/timer': (_, b) => hub.setSleepTimer(Number(b.minutes ?? Number(b.hours) * 60)),
-    'DELETE /api/light/timer': () => { hub.clearSleepTimer(); hub.changed(); },
-    'POST /api/relays/:ch': (p, b) => hub.setRelay(Number(p.ch), b.on ?? !hub.light.relays[p.ch - 1]),
-    'POST /api/gpio': async (_, b) => ({ reply: await hub.setGpio(Number(b.pin), Number(b.value)) }),
-    'POST /api/raw': async (_, b) => {
-      if (typeof b.command !== 'string' || !b.command || b.command.length > 200) throw new HttpError(400, 'command required');
-      return { reply: await hub.send(b.command) };
-    },
-    'PUT /api/effects/:n': (p, b) => {
-      const e = store.data.effects[Number(p.n) - 1];
-      if (!e) throw new HttpError(404, 'no such effect');
-      Object.assign(e, { name: String(b.name ?? e.name).slice(0, 40), favorite: b.favorite ?? e.favorite, colors: b.colors ?? e.colors });
-      store.save(); hub.changed(); return e;
-    },
-    'PUT /api/relay-config/:ch': (p, b) => {
-      const r = store.data.relays[Number(p.ch) - 1];
-      if (!r) throw new HttpError(404, 'no such relay');
-      Object.assign(r, { name: String(b.name ?? r.name).slice(0, 40), enabled: b.enabled ?? r.enabled });
-      store.save(); hub.changed(); return r;
-    },
-    'PUT /api/settings': (_, b) => {
+    // Light & device: v0.1 routes act on the default unit, /api/devices/:deviceId/... on the named one.
+    ...lightRoutes('/api', () => hub.defaultUnit),
+    ...lightRoutes('/api/devices/:deviceId', (p) => hub.unit(p.deviceId)),
+    'PUT /api/settings': async (_, b) => {
+      if (b.defaultDevice !== undefined) await hub.setDefaultUnit(String(b.defaultDevice));
       if (b.device) hub.reconfigureDevice(b.device);
       if (b.publicBaseUrl !== undefined) store.data.publicBaseUrl = String(b.publicBaseUrl);
       if (b.showGpio !== undefined) store.data.showGpio = !!b.showGpio;
       store.save(); hub.changed(); return hub.state().settings;
+    },
+
+    // Devices, groups, ad-hoc actions
+    'GET /api/devices': () => [...hub.units.values()].map((u) => hub.snapshotUnit(u)),
+    'POST /api/devices': (_, b) => hub.addUnit(b),
+    'GET /api/devices/:deviceId': (p) => hub.snapshotUnit(hub.unit(p.deviceId)),
+    'PUT /api/devices/:deviceId': (p, b) => hub.updateUnit(p.deviceId, b),
+    'DELETE /api/devices/:deviceId': (p) => hub.removeUnit(p.deviceId),
+    'GET /api/groups': () => store.data.groups,
+    'POST /api/groups': (_, b) => hub.saveGroup(b),
+    'PUT /api/groups/:id': (p, b) => hub.saveGroup({ ...b, id: p.id }),
+    'DELETE /api/groups/:id': (p) => hub.removeGroup(p.id),
+    'POST /api/actions': async (_, b) => {
+      if (!Array.isArray(b.actions)) throw new HttpError(400, 'actions required');
+      if (b.actions.length > 50) throw new HttpError(400, 'at most 50 actions');
+      for (const a of b.actions) {
+        if (!a || typeof a !== 'object' || typeof a.type !== 'string') throw new HttpError(400, 'each action needs a type');
+        hub.resolve(undefined, a.staggerMs); // validates staggerMs (400)
+      }
+      await hub.runActions(b.actions);
     },
 
     // Music
