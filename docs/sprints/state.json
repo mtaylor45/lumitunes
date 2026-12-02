@@ -280,6 +280,26 @@
           "at": "2026-12-02T12:47:28Z",
           "what": "Single-unit UI identical except one 'Add another LiteTunes' button in Settings > Device",
           "why": "otherwise a single-unit user cannot add a second unit; architect's recommended reading"
+        },
+        {
+          "at": "2026-12-02T12:52:21Z",
+          "what": "Multi-unit mode replaces the Device card with Devices & groups; guest lands on default device",
+          "why": "UX spec recommendation"
+        },
+        {
+          "at": "2026-12-02T12:52:21Z",
+          "what": "Dropped from S02: Home devices glance, 'All off' chip, 'Turn on to check' step",
+          "why": "scope; S12 dashboard covers glance and all-stop"
+        },
+        {
+          "at": "2026-12-02T12:52:21Z",
+          "what": "U2 applies CSS contrast fixes (--line-strong, toast.err); F2 restores focus by data-id on switcher re-render",
+          "why": "WCAG AA; new UI introduces the re-render"
+        },
+        {
+          "at": "2026-12-02T12:52:21Z",
+          "what": "Carried to S06/S14: sheet focus trap + return focus; toast on fetch rejection",
+          "why": "pre-existing structural a11y gaps"
         }
       ]
     },
