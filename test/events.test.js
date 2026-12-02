@@ -211,11 +211,12 @@ test('Player stops and records lastError on pcm error', async (t) => {
   let changes = 0;
   p.on('change', () => changes++);
 
-  pcm.emit('error', new Error('ffmpeg exited with code 1'));
+  // PcmStreamer emits the bare exit code (src/device/pcm.js), not an Error.
+  pcm.emit('error', 1);
   await wait(10);
 
   assert.equal(p.status, 'stopped');
-  assert.match(p.lastError, /ffmpeg exited with code 1/);
+  assert.equal(p.lastError, 'ffmpeg exited with code 1');
   assert.ok(changes >= 1, 'change fired');
   assert.equal(played, 0, 'no auto-advance');
   assert.equal(p.index, 0);

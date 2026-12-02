@@ -14,3 +14,9 @@ decisions. Sprints add to this list as they close. Tick an item when it's done a
 - [ ] **Pandora (S04):** confirm whether the pinned MA release has a Pandora provider.
 - [ ] **WLED and Home Assistant (S13):** test the adapters against real devices.
 - [ ] **Release (S14):** review and merge the 1.0 PR, then push the `v1.0.0` tag.
+
+## Added by S01
+
+- [ ] **Optional:** if you have a data file from the pre-release *Lumitune* build
+  (`lumitune.json`), add a copy to `test/fixtures/store/` to replace the hand-made legacy
+  fixture.

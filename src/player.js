@@ -34,7 +34,8 @@ export class Player extends EventEmitter {
       if (this.output?.kind !== 'pcm') return;
       this.status = 'stopped';
       this.userStopped = true;
-      this.#fail(e);
+      // PcmStreamer emits ffmpeg's numeric exit code; give the UI a readable message.
+      this.#fail(typeof e === 'number' ? new Error(`ffmpeg exited with code ${e}`) : e);
     });
   }
 

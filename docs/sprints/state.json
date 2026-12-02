@@ -6,10 +6,10 @@
     {
       "id": "S01",
       "title": "Foundations I: store migrations, event bus, show recorder",
-      "status": "in_progress",
+      "status": "done",
       "hardStop": false,
       "startedAt": "2026-12-02T12:23:01Z",
-      "completedAt": null,
+      "completedAt": "2026-12-02T12:41:08Z",
       "baseCommit": "0e3e24501b3dec12f56f4ac55e8389e5dae5ddcf",
       "pr": null,
       "agentDispatches": 9,
@@ -152,6 +152,16 @@
             "costUsd": 10.79
           },
           "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:41:08Z",
+          "gate": "sprint-close",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 29,
+            "costUsd": 11.28
+          },
+          "mode": "normal"
         }
       ],
       "reviews": [
@@ -164,6 +174,11 @@
           "fixedInSprint": [
             "player state after pcm error (medium)"
           ]
+        },
+        {
+          "at": "2026-12-02T12:41:08Z",
+          "verdict": "PASS",
+          "blocking": []
         }
       ]
     },
