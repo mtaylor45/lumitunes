@@ -1,9 +1,7 @@
 // View, sheet, action and form registries plus the render pipeline. Never imports a view.
-import { esc, S, ui, route, effectOf, player, livePos, pct } from './core.js';
+import { $, esc, S, ui, route, player, livePos, pct } from './core.js';
 import { icon } from './icons.js';
-
-// Local alias of core's $ (the shared one is not imported so that top-level scans stay simple).
-const $ = (sel, el = document) => el.querySelector(sel);
+import { multi, ensureTarget, targetName, themeColors } from './target.js';
 
 const views = {};
 const sheets = {};
@@ -14,43 +12,68 @@ export function registerView(id, fn) { views[id] = fn; }
 export function registerSheet(type, fn) { sheets[type] = fn; }
 export function registerActions(map) {
   for (const key of Object.keys(map)) {
-    if (Object.hasOwn(actions, key)) throw new Error('Duplicate action: ' + key);
+    if (Object.hasOwn(actions, key)) throw new Error(`Duplicate action: ${key}`);
     actions[key] = map[key];
   }
 }
 export function registerForm(name, fn) {
-  if (Object.hasOwn(forms, name)) throw new Error('Duplicate form: ' + name);
+  if (Object.hasOwn(forms, name)) throw new Error(`Duplicate form: ${name}`);
   forms[name] = fn;
 }
 
 export function applyTheme() {
-  const e = effectOf(S.light.effect);
-  document.documentElement.style.setProperty('--c1', e.colors[0]);
-  document.documentElement.style.setProperty('--c2', e.colors[1]);
+  const [c1, c2] = themeColors();
+  document.documentElement.style.setProperty('--c1', c1);
+  document.documentElement.style.setProperty('--c2', c2);
 }
 
 export const NAV = [['home', 'Home', 'home'], ['light', 'Light', 'bulb'], ['music', 'Music', 'music'], ['routines', 'Routines', 'clock'], ['settings', 'Settings', 'gear']];
 
-const setNav = (html) => { $('#nav').innerHTML = html; };
 export function renderNav() {
-  setNav(NAV.map(([id, label, ic]) => `<a href="#${id}" ${route() === id ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`).join(''));
+  $('#nav').innerHTML = NAV.map(([id, label, ic]) => `<a href="#${id}" ${route() === id ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`).join('');
 }
 
 // ------------------------------------------------------------------ sheets
+// Re-rendering keeps focus on the element with the same data-id (the switcher refreshes from /ws while open).
 export function renderSheet() {
   const s = ui.sheet;
+  const el = $('#sheet');
   $('#sheet').hidden = $('#sheetBackdrop').hidden = !s;
   if (!s) return;
-  $('#sheet').innerHTML = (sheets[s.type] || (() => ''))();
+  const active = document.activeElement;
+  const keep = el.contains(active) ? active.dataset.id : undefined;
+  el.innerHTML = (sheets[s.type] || (() => ''))();
+  el.setAttribute('aria-label', el.querySelector('h3')?.textContent || 'Dialog');
+  const want = s.focusId ?? keep;
+  s.focusId = null;
+  if (want) el.querySelector(`[data-id="${CSS.escape(want)}"]`)?.focus({ preventScroll: true });
 }
-export function openSheet(sheet) { ui.sheet = sheet; renderSheet(); $('#sheet').querySelector('button, input, select')?.focus(); }
-export function closeSheet() { ui.sheet = null; renderSheet(); }
+export function openSheet(sheet) {
+  const a = document.activeElement;
+  ui.opener = a && !$('#sheet').contains(a) ? a : null;
+  ui.sheet = sheet;
+  renderSheet();
+  $('#sheet').querySelector(sheet.focus || 'button, input, select')?.focus();
+}
+// Closing returns focus to the control that opened the sheet, if it is still on the page.
+export function closeSheet() {
+  const back = ui.opener;
+  ui.opener = null; ui.sheet = null;
+  renderSheet();
+  if (back?.isConnected) back.focus({ preventScroll: true });
+}
 
 // ------------------------------------------------------------------ render
 export function renderView() {
   if (!S) return;
   const v = views[route()] || views.home;
-  $('#view').innerHTML = v();
+  const view = $('#view');
+  view.innerHTML = v();
+  if (ui.focusRow) {
+    const row = view.querySelector(`[data-row="${CSS.escape(ui.focusRow)}"]`);
+    ui.focusRow = null;
+    row?.focus({ preventScroll: true });
+  }
 }
 
 export function renderMini() {
@@ -66,11 +89,33 @@ export function renderMini() {
     <div class="bar" data-live="minibar" style="width:${pct(livePos(), p.duration)}%"></div>`;
 }
 
+// Topbar name. With several devices it is a button that opens the switcher. The button is only rebuilt
+// when the mode changes, so a focused button survives a /ws refresh.
+function renderBrand() {
+  const label = multi() ? targetName(ui.target ?? S.defaultDevice) : (S.device.name || 'Lumitunes');
+  let el = $('#deviceName');
+  if (multi() !== (el.tagName === 'BUTTON')) {
+    el.outerHTML = multi()
+      ? '<button type="button" class="brand-btn" id="deviceName" data-act="switcher" aria-haspopup="dialog"></button>'
+      : '<span id="deviceName"></span>';
+    el = $('#deviceName');
+  }
+  if (multi()) {
+    if (el.dataset.name !== label) {
+      el.dataset.name = label;
+      el.innerHTML = `<span>${esc(label)}</span>${icon('chev')}`;
+      el.setAttribute('aria-label', `Controlling ${label}. Change device`);
+    }
+  } else if (el.textContent !== label) {
+    el.textContent = label;
+  }
+}
 
 export function render() {
   if (!S) return;
+  ensureTarget();
   applyTheme();
-  $('#deviceName').textContent = S.device.name || 'Lumitunes';
+  renderBrand();
   $('#outputChip').innerHTML = `${icon('speaker')} ${esc(S.player.output?.name || 'No speaker')}`;
   renderNav();
   renderMini();
@@ -78,5 +123,5 @@ export function render() {
   const a = document.activeElement;
   const typing = a && $('#view').contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== 'range';
   if (!ui.interacting && !typing) renderView();
-  if (ui.sheet && ['timer', 'output'].includes(ui.sheet.type)) renderSheet();
+  if (ui.sheet && ['timer', 'output', 'switcher'].includes(ui.sheet.type)) renderSheet();
 }

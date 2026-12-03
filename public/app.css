@@ -197,3 +197,41 @@ label.field > span { display: block; font-size: 13px; color: var(--muted); margi
 .log .tx { color: #9fd3ff; }
 .log .rx { color: var(--ok); }
 .note { font-size: 13px; color: var(--muted); background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 12px; }
+
+/* ---- S02 multi-device UI (UX spec 12). Appended so the single-unit rules above are unchanged. */
+:root { --line-strong: #6b7490; }
+html { scroll-padding: 72px 0 180px; }
+input[type="text"], input[type="url"], input[type="number"], input[type="time"], input[type="search"], select { border-color: var(--line-strong); }
+.switch[aria-checked="false"] { border-color: var(--line-strong); }
+.brand-btn { display: flex; align-items: center; gap: 10px; min-height: 44px; min-width: 0; max-width: 100%; font-weight: 700; font-size: 18px; color: inherit; }
+.brand-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brand-btn svg { width: 18px; height: 18px; flex: none; }
+.row.wrap { flex-wrap: wrap; }
+.opt-title, .line { display: block; }
+.option .sub { display: block; font-size: 13px; color: var(--muted); }
+.option[disabled] { opacity: .55; }
+.option .badge.lg, .badge.lg { font-size: 12px; color: var(--text); background: var(--surface-3); padding: 2px 6px; }
+.sec-label { margin: 12px 2px 4px; }
+.option.warn .sub, .warn-text { color: var(--danger); }
+.warn-text svg, .field-error svg { width: 16px; height: 16px; vertical-align: -3px; }
+.field-error { color: var(--danger); font-size: 13px; margin: 6px 2px 0; }
+.note.warn { border: 1px solid var(--line-strong); color: var(--text); }
+.note.warn summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.note ol { margin: 6px 0 0 18px; padding: 0; }
+.note code { word-break: break-all; }
+.hero.mixed .glow { opacity: .35; }
+.hero.mixed .power { border-style: dashed; border-color: #ffffff88; }
+.fieldset { margin: 0; }
+.fieldset .hint, .fieldset > p.muted { margin: 4px 2px 0; }
+.moreopts summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+.moreopts .fieldset { margin-top: 10px; }
+.member { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.member > .row { grid-column: 1 / -1; }
+.member .delay { grid-column: 1 / -1; }
+@media (min-width: 700px) { .member .delay { grid-column: 1; } }
+.icon-btn.up svg { transform: rotate(180deg); }
+.icon-btn:disabled { opacity: .4; }
+.action-target { display: grid; grid-template-columns: 1fr; gap: 8px; margin: -2px 0 6px; }
+.action-target.with-stagger { grid-template-columns: 1fr 140px; }
+.action-target .note, .action-target > p { grid-column: 1 / -1; }
+.toast.err { color: #111; }

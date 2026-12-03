@@ -2,6 +2,7 @@
 import { esc, S, ui, api, post, toast } from '../core.js';
 import { icon } from '../icons.js';
 import { registerView, registerSheet, registerActions, renderSheet, openSheet, closeSheet } from '../render.js';
+import { multi, unitById, groupById } from '../target.js';
 
 const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -24,6 +25,20 @@ function viewRoutines() {
     <p class="note" style="margin-top:14px">Schedules run on the Lumitunes server in its time zone (set <code>TZ</code> in Docker). The device's own timer only supports 1, 2, 4, 8 and 12 hours.</p>`;
 }
 
+// Steps the server routes by device (UX spec 8). Music, scene and wait steps ignore it, so they never show it.
+const DEVICE_STEPS = ['power', 'effect', 'relay', 'relaysAll', 'sleep'];
+// Names shown in a step come from one unit: its own device, the first member of a group, or the first device for All.
+function namesUnit(dev) {
+  if (!dev) return S.devices.find((u) => u.id === S.defaultDevice) ?? S.devices[0];
+  if (dev === '*') return S.devices[0];
+  const g = groupById(dev);
+  return g ? unitById(g.members[0]?.device) ?? S.devices[0] : unitById(dev) ?? S.devices[0];
+}
+function relayChoices(dev) {
+  if (dev === '*' || groupById(dev)) return [1, 2, 3, 4, 5, 6].map((ch) => [ch, `Socket ${ch}`]);
+  return namesUnit(dev).relays.map((r) => [r.ch, r.name]);
+}
+
 const ACTION_TYPES = {
   power: 'Light power', effect: 'Light effect', relay: 'Socket', relaysAll: 'All sockets', play: 'Play music', stop: 'Stop music',
   volume: 'Set volume', volumeRamp: 'Fade volume', sleep: 'Sleep timer', scene: 'Run scene', wait: 'Wait',
@@ -33,8 +48,8 @@ function actionParams(a, i) {
   const num = (name, val, ph) => `<input type="number" data-ap="${i}" data-k="${name}" value="${esc(val ?? '')}" placeholder="${ph}">`;
   switch (a.type) {
     case 'power': case 'relaysAll': return sel('on', [['true', 'On'], ['false', 'Off']], a.on);
-    case 'effect': return sel('n', S.effects.map((e) => [e.n, e.name]), a.n);
-    case 'relay': return `<div class="row">${sel('ch', S.relays.map((r) => [r.ch, r.name]), a.ch)}${sel('on', [['true', 'On'], ['false', 'Off']], a.on)}</div>`;
+    case 'effect': return sel('n', namesUnit(a.device).effects.map((e) => [e.n, e.name]), a.n);
+    case 'relay': return `<div class="row">${sel('ch', relayChoices(a.device), a.ch)}${sel('on', [['true', 'On'], ['false', 'Off']], a.on)}</div>`;
     case 'play': return a.source === 'url' ? `<input type="url" data-ap="${i}" data-k="url" value="${esc(a.url || '')}" placeholder="Stream URL">` : sel('source', [['library-shuffle', 'Library, shuffled'], ['library-all', 'Library in order'], ['url', 'Stream URL…']], a.source);
     case 'volume': return num('value', a.value, '0–100');
     case 'volumeRamp': return `<div class="row">${num('to', a.to, 'to %')}${num('minutes', a.minutes, 'min')}</div>`;
@@ -44,6 +59,26 @@ function actionParams(a, i) {
     default: return '<span></span>';
   }
 }
+// Device select and stagger for a step (multi only). Stagger shows only for All devices; a group uses its own delays.
+function stepTarget(a, i) {
+  if (!multi() || !DEVICE_STEPS.includes(a.type)) return '';
+  const dev = a.device ?? '';
+  const known = dev === '' || dev === '*' || !!unitById(dev) || !!groupById(dev);
+  const g = groupById(dev);
+  const opts = [`<option value="" ${dev === '' ? 'selected' : ''}>Default device</option>`,
+    ...S.devices.map((u) => `<option value="${esc(u.id)}" ${dev === u.id ? 'selected' : ''}>${esc(u.name)}</option>`)];
+  if (S.groups.length) opts.push(`<optgroup label="Groups">${S.groups.map((x) => `<option value="${esc(x.id)}" ${dev === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`);
+  opts.push(`<option value="*" ${dev === '*' ? 'selected' : ''}>All devices</option>`);
+  if (!known) opts.push(`<option value="${esc(dev)}" selected disabled>Missing device (${esc(dev)})</option>`);
+  const stagger = dev === '*';
+  return `<div class="action-target ${stagger ? 'with-stagger' : ''}">
+    <label class="field"><span>Device</span><select data-adev="${i}" data-id="adev-${i}">${opts.join('')}</select></label>
+    ${stagger ? `<label class="field"><span>Stagger (ms)</span><input type="number" inputmode="numeric" min="0" max="5000" step="10" placeholder="0" value="${esc(a.staggerMs ?? '')}" data-astagger="${i}" aria-describedby="hint-stagger-${i}"></label><p class="muted small" id="hint-stagger-${i}" style="grid-column:1/-1">Gap between devices. 0 starts them all together.</p>` : ''}
+    ${g ? `<p class="muted small">Uses the group's delays: ${esc(g.members.map((m) => m.offsetMs).join(', '))} ms.</p>` : ''}
+    ${known ? '' : `<p class="note" role="status" style="color:var(--danger)">This device was removed. Pick another, or this step will fail.</p>`}
+  </div>`;
+}
+
 function sheetEditor() {
   const e = ui.sheet.draft;
   const isSched = ui.sheet.kind === 'schedules';
@@ -54,7 +89,7 @@ function sheetEditor() {
         <div class="days" role="group" aria-label="Days">${DAYS.map((l, d) => `<button type="button" aria-pressed="${(e.days || []).includes(d)}" aria-label="${DAY_NAMES[d]}" data-act="day" data-day="${d}">${l}</button>`).join('')}</div>
         <p class="muted small" style="margin:0">${describeDays(e.days)}</p>` : ''}
       <h2 style="margin-top:8px">Steps</h2>
-      ${e.actions.map((a, i) => `<div class="action-row"><select data-atype="${i}" aria-label="Step ${i + 1}">${Object.entries(ACTION_TYPES).map(([k, l]) => `<option value="${k}" ${a.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>${actionParams(a, i)}<button class="icon-btn" data-act="delAction" data-i="${i}" aria-label="Remove step">${icon('x')}</button></div>`).join('')}
+      ${e.actions.map((a, i) => `<div class="action-row"><select data-atype="${i}" aria-label="Step ${i + 1}">${Object.entries(ACTION_TYPES).map(([k, l]) => `<option value="${k}" ${a.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>${actionParams(a, i)}<button class="icon-btn" data-act="delAction" data-i="${i}" aria-label="Remove step">${icon('x')}</button></div>${stepTarget(a, i)}`).join('')}
       <button class="btn" data-act="addAction">${icon('plus')} Add step</button>
       <div class="row"><button class="btn primary grow" data-act="saveEditor">Save</button>${e.id ? `<button class="btn danger" data-act="deleteEditor">${icon('trash')}</button>` : ''}</div>
     </div>`;
@@ -80,10 +115,28 @@ export function handleInput(el) {
       a[k] = k === 'on' ? el.value === 'true' : ['n', 'ch', 'value', 'to', 'minutes', 'seconds'].includes(k) ? Number(el.value) : el.value;
       if (k === 'source') renderSheet();
     }
+    if (el.dataset.astagger !== undefined) {
+      const a = d.actions[Number(el.dataset.astagger)];
+      const v = el.value.trim();
+      if (v === '') delete a.staggerMs; else a.staggerMs = Number(v);
+    }
   }
 }
 export function handleChange(el) {
-    if (el.dataset.atype !== undefined) { ui.sheet.draft.actions[Number(el.dataset.atype)] = { type: el.value }; renderSheet(); }
+  if (ui.sheet?.type !== 'editor') return;
+  if (el.dataset.atype !== undefined) {
+    // A new step type keeps the device only if the new type supports one.
+    const i = Number(el.dataset.atype); const prev = ui.sheet.draft.actions[i];
+    const next = { type: el.value };
+    if (DEVICE_STEPS.includes(el.value) && prev.device !== undefined) next.device = prev.device;
+    ui.sheet.draft.actions[i] = next; renderSheet();
+  }
+  if (el.dataset.adev !== undefined) {
+    const a = ui.sheet.draft.actions[Number(el.dataset.adev)];
+    if (el.value) a.device = el.value; else delete a.device;
+    if (a.device !== '*') delete a.staggerMs;
+    renderSheet();
+  }
 }
 
 registerView('routines', viewRoutines);

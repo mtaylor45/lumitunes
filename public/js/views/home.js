@@ -1,7 +1,8 @@
-// Home view.
+// Home view. Hero, scenes, music, favourite effects and sockets follow the current target.
 import { esc, S, player, thumb } from '../core.js';
 import { icon } from '../icons.js';
 import { registerView } from '../render.js';
+import { targetState, lightSummary } from '../target.js';
 import { heroCard, effectTile, socketTiles } from './light.js';
 
 function sceneChips() {
@@ -24,11 +25,13 @@ function nowPlayingCard() {
 }
 
 function viewHome() {
-  const favs = S.effects.filter((e) => e.favorite);
+  const T = targetState();
+  const L = lightSummary(T);
+  const favs = T.first ? T.first.effects.filter((e) => e.favorite) : [];
   return `${heroCard()}
     <h2>Scenes</h2>${sceneChips()}
     <h2>Music</h2>${nowPlayingCard()}
-    ${favs.length ? `<h2>Favourite effects</h2><div class="grid auto">${favs.map(effectTile).join('')}</div>` : ''}
+    ${favs.length ? `<h2>Favourite effects</h2><div class="grid auto">${favs.map((e) => effectTile(e, L)).join('')}</div>` : ''}
     ${socketTiles()}`;
 }
 

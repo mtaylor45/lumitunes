@@ -331,6 +331,18 @@
             "costUsd": 22.52
           },
           "mode": "conserve"
+        },
+        {
+          "at": "2026-12-03T09:57:15Z",
+          "gate": "resume-F2",
+          "signals": {
+            "rateLimit": "allowed five_hour",
+            "overage": false,
+            "contextPct": 92,
+            "budgetMode": "normal"
+          },
+          "mode": "normal",
+          "note": "F2 and T2+T4 were cut off by the 5-hour limit on 2026-12-02; resuming F2 by SendMessage. Context >70%: end session after S02."
         }
       ],
       "decisions": [

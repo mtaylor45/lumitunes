@@ -5,7 +5,10 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 let toastT;
 export function toast(msg, err = false) {
   const t = $('#toast');
-  t.textContent = msg; t.className = err ? 'toast err' : 'toast'; t.hidden = false;
+  t.textContent = msg;
+  t.className = `toast${err ? ' err' : ''}`;
+  t.setAttribute('role', err ? 'alert' : 'status');
+  t.hidden = false;
   clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3200);
 }
 
@@ -21,18 +24,51 @@ export function initToken() {
 // ------------------------------------------------------------------ state & api
 export let S = null; // server state (live binding; replace it only through setState)
 export function setState(s) { S = s; }
-export const ui = { tab: 'library', libQuery: '', library: [], browse: null, sheet: null, interacting: false, posAt: 0, editEffects: false };
+// target: device id, group id or '*' (see target.js). sheet.focus: selector focused when a sheet opens.
+export const ui = { tab: 'library', libQuery: '', library: [], browse: null, sheet: null, interacting: false, posAt: 0, editEffects: false, target: null, targetName: null, opener: null, focusRow: null };
 
-export async function api(method, path, body) {
-  const res = await fetch(path, {
-    method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+export const OFFLINE_MSG = "Can't reach Lumitunes. Check your connection.";
+
+// One request, no toast. Resolves to { ok, status, data }. A network failure throws OFFLINE_MSG.
+export async function request(method, path, body) {
+  let res;
+  try {
+    res = await fetch(path, {
+      method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch { throw new Error(OFFLINE_MSG); }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) { toast(data.error || `Request failed (${res.status})`, true); throw new Error(data.error); }
-  return data;
+  return { ok: res.ok, status: res.status, data };
+}
+
+// Request that toasts failures, with friendly copy where the context is known.
+export async function api(method, path, body) {
+  let r;
+  try { r = await request(method, path, body); } catch (e) { toast(e.message, true); throw e; }
+  if (!r.ok) {
+    const msg = friendlyError(r.status, path, r.data.error);
+    toast(msg, true);
+    throw new Error(msg);
+  }
+  return r.data;
 }
 export const post = (p, b = {}) => api('POST', p, b);
+
+export function friendlyError(status, path, msg = '') {
+  if (status === 500 && /failed on /.test(msg)) return partialFailure(msg);
+  if (status === 404 && /device/i.test(msg)) return /\/(run|actions)$/.test(path) ? 'Not run. A step points at a device that was removed.' : 'That device was removed.';
+  return msg || `Request failed (${status})`;
+}
+
+// "Effect failed on roof, fence: <msg>" -> "Roof and Fence didn't respond. The others ran." (UX spec 7.2)
+export function partialFailure(msg) {
+  const ids = (msg.match(/failed on (.+?):/)?.[1] ?? '').split(/[\s,]+/).filter(Boolean);
+  const names = ids.map((id) => S?.devices?.find((u) => u.id === id)?.name).filter(Boolean);
+  if (!names.length) return "Some devices didn't respond. The rest ran.";
+  const who = names.length === 1 ? names[0] : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.length} devices`;
+  return `${who} didn't respond. The others ran.`;
+}
 
 // ------------------------------------------------------------------ helpers
 export const route = () => (location.hash.slice(1) || 'home');

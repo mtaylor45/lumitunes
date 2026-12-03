@@ -1,19 +1,19 @@
-// Light view: hero, effects, sockets, sleep timer and effect editor sheets.
-import { esc, S, ui, api, post, toast, effectOf, timerLeft } from '../core.js';
+// Light view: hero, effects, sockets, sleep timer and effect editor sheets. Follows the current target (target.js).
+import { $, esc, S, ui, api, toast, timerLeft } from '../core.js';
 import { icon } from '../icons.js';
 import { registerView, registerSheet, registerActions, renderView, openSheet, closeSheet } from '../render.js';
-
-// Local alias of core's $ (the shared one is not imported so that top-level scans stay simple).
-const $ = (sel, el = document) => el.querySelector(sel);
+import { multi, targetState, lightSummary, lightUrl, setPower, setEffect, nextEffect, setTimer, cancelTimer, toggleRelay } from '../target.js';
 
 export function heroCard() {
-  const e = effectOf(S.light.effect);
+  const T = targetState();
+  const L = lightSummary(T);
   const left = timerLeft();
-  return `<section class="hero ${S.light.on ? 'on' : ''}" aria-label="Light">
+  const cls = [L.pressed === true ? 'on' : '', L.mixed ? 'mixed' : ''].filter(Boolean).join(' ');
+  return `<section class="hero ${cls}" aria-label="Light">
     <div class="glow"></div>
-    <h1>${esc(S.device.name || 'LiteTunes')}</h1>
-    <div class="state">${S.light.on ? `Light show · ${esc(e.name)}` : 'Lights off'}</div>
-    <button class="power" data-act="power" aria-label="Turn light ${S.light.on ? 'off' : 'on'}" aria-pressed="${S.light.on}">${icon('power')}</button>
+    <h1>${esc(T.name)}</h1>
+    <div class="state">${esc(L.line)}</div>
+    <button class="power" data-act="power" aria-label="${L.pressed === 'mixed' ? 'Turn all lights on (some are off)' : `Turn light ${L.pressed === true ? 'off' : 'on'}`}" aria-pressed="${L.pressed}"${L.disabled ? ' disabled' : ''}>${icon('power')}</button>
     <div class="meta">
       <button class="chip" data-act="nextEffect">${icon('wand')} Next effect</button>
       <button class="chip" data-act="sheet" data-sheet="timer">${icon('moon')} ${left ? `Off in ${left}` : 'Sleep timer'}</button>
@@ -22,7 +22,9 @@ export function heroCard() {
 }
 
 export function socketTiles() {
-  const relays = S.relays.filter((r) => r.enabled);
+  const T = targetState();
+  if (T.kind !== 'unit') return multi() ? '<h2>Sockets</h2><p class="note">Sockets belong to one device. Pick a device to use them.</p>' : '';
+  const relays = T.first.relays.filter((r) => r.enabled);
   if (!relays.length) return '';
   return `<h2>Sockets</h2><div class="grid auto">${relays.map((r) => `
     <button class="tile ${r.on ? 'on' : ''}" data-act="relay" data-ch="${r.ch}" aria-pressed="${r.on}">
@@ -30,18 +32,25 @@ export function socketTiles() {
     </button>`).join('')}</div>`;
 }
 
-export function effectTile(e) {
-  const active = S.light.on && S.light.effect === e.n;
-  return `<button class="effect ${active ? 'active' : ''}" style="--e1:${esc(e.colors[0])};--e2:${esc(e.colors[1])}" data-act="${ui.editEffects ? 'editEffect' : 'effect'}" data-n="${e.n}" aria-pressed="${active}">
-    <span class="num">#${e.n}</span>${ui.editEffects ? `<span class="fav icon-btn">${icon('edit')}</span>` : ''}
+export function effectTile(e, L = lightSummary(targetState())) {
+  const active = L.pressed === true && L.effect === e.n;
+  const editable = ui.editEffects && targetState().kind === 'unit';
+  return `<button class="effect ${active ? 'active' : ''}" style="--e1:${esc(e.colors[0])};--e2:${esc(e.colors[1])}" data-act="${editable ? 'editEffect' : 'effect'}" data-n="${e.n}" aria-pressed="${active}">
+    <span class="num">#${e.n}</span>${editable ? `<span class="fav icon-btn">${icon('edit')}</span>` : ''}
     <span>${esc(e.name)}</span></button>`;
 }
 
 function viewLight() {
+  const T = targetState();
+  const L = lightSummary(T);
+  const unit = T.kind === 'unit';
+  const note = multi()
+    ? 'LiteTunes units don\'t report their state, so what you see is what Lumitunes last sent. "Mixed" means the last commands sent to them were different. It doesn\'t mean something is wrong.'
+    : 'The LiteTunes runs built-in light shows. It doesn\'t report its state, so what you see here is what Lumitunes last sent.';
   return `${heroCard()}
-    <div class="row between"><h2>Effects</h2><button class="chip" data-act="toggleEditEffects">${ui.editEffects ? 'Done' : `${icon('edit')} Edit`}</button></div>
-    <div class="grid auto">${S.effects.map(effectTile).join('')}</div>
-    <p class="note" style="margin-top:14px">The LiteTunes runs built-in light shows. It doesn't report its state, so what you see here is what Lumitunes last sent.</p>
+    <div class="row between"><h2>Effects</h2>${unit ? `<button class="chip" data-act="toggleEditEffects">${ui.editEffects ? 'Done' : `${icon('edit')} Edit`}</button>` : ''}</div>
+    <div class="grid auto">${T.first ? T.first.effects.map((e) => effectTile(e, L)).join('') : ''}</div>${unit ? '' : `<p class="note" style="margin-top:8px">Names come from ${esc(T.first?.name ?? 'the first device')}. Effect numbers match on every device.</p>`}
+    <p class="note" style="margin-top:14px">${note}</p>
     ${socketTiles()}`;
 }
 
@@ -54,7 +63,7 @@ function sheetTimer() {
 }
 
 function sheetEffect() {
-  const e = S.effects[ui.sheet.n - 1];
+  const e = targetState().first.effects[ui.sheet.n - 1];
   return `<h3>Effect #${e.n}</h3><div class="stack">
     <label class="field"><span>Name</span><input type="text" id="effName" value="${esc(e.name)}"></label>
     <div class="grid cols-2"><label class="field"><span>Colour 1</span><input type="color" id="effC1" value="${esc(e.colors[0])}" style="width:100%;height:44px;border:0;background:none"></label>
@@ -67,17 +76,17 @@ registerView('light', viewLight);
 registerSheet('timer', sheetTimer);
 registerSheet('effect', sheetEffect);
 registerActions({
-  power: () => post('/api/light/power', { on: !S.light.on }),
-  nextEffect: () => post('/api/light/next-effect'),
-  effect: (d) => post('/api/light/effect', { n: Number(d.n) }),
+  power: () => setPower(),
+  nextEffect: () => nextEffect(),
+  effect: (d) => setEffect(Number(d.n)),
   toggleEditEffects: () => { ui.editEffects = !ui.editEffects; renderView(); },
   editEffect: (d) => openSheet({ type: 'effect', n: Number(d.n) }),
   flip: (_, el) => el.setAttribute('aria-checked', el.getAttribute('aria-checked') !== 'true'),
   saveEffect: async () => {
-    await api('PUT', `/api/effects/${ui.sheet.n}`, { name: $('#effName').value, colors: [$('#effC1').value, $('#effC2').value], favorite: $('#effFav').getAttribute('aria-checked') === 'true' });
+    await api('PUT', lightUrl(`effects/${ui.sheet.n}`), { name: $('#effName').value, colors: [$('#effC1').value, $('#effC2').value], favorite: $('#effFav').getAttribute('aria-checked') === 'true' });
     closeSheet();
   },
-  relay: (d) => post(`/api/relays/${d.ch}`),
+  relay: (d) => toggleRelay(d.ch),
   sheet: (d) => openSheet({ type: d.sheet }),
-  timer: async (d) => { const m = Number(d.min); if (m) await post('/api/light/timer', { minutes: m }); else await api('DELETE', '/api/light/timer'); closeSheet(); toast(m ? 'Sleep timer set' : 'Timer cancelled'); },
+  timer: async (d) => { const m = Number(d.min); if (m) await setTimer(m); else await cancelTimer(); closeSheet(); toast(m ? 'Sleep timer set' : 'Timer cancelled'); },
 });
