@@ -23,7 +23,8 @@ decisions. Sprints add to this list as they close. Tick an item when it's done a
 
 ## Added by S02
 
-- [ ] **Two real units:** add a second LiteTunes, build a group with a 150 ms stagger and check
-  that the chase looks even outdoors (the sim proves timing to ±20 ms, not the hardware).
-- [ ] **Unreachable unit:** unplug one unit and confirm the "Not responding" row and the
-  partial-failure toast (the simulator can't produce this state).
+- **Deferred indefinitely (owner has one unit):** a group chase across two real units and the
+  multi-unit partial-failure toast. Multi-unit timing is verified on the simulator only
+  (±20 ms); treat it as unproven on hardware. Sprints must not depend on this check.
+- [ ] **Unreachable unit (one unit is enough):** unplug the unit and confirm the device shows
+  "Not responding" and a command reports the failure (the simulator can't produce this state).

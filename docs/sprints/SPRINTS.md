@@ -84,6 +84,9 @@ Acceptance criteria: connect, auth failure, version too old, and reconnect after
 against the mock. The token never appears in `/api/state`. Soft human check: connect to a real MA
 server and confirm the command names.
 
+Owner has a single LiteTunes unit: multi-unit features stay simulator-verified only. Prefer
+work that improves the single-unit experience; keep multi-unit changes covered by sim tests.
+
 Carried from S02 (fold into S03 where it touches settings, otherwise the next sprint with
 frontend work): Settings > Sockets and Advanced device selects for multi-unit; sheet focus trap;
 an in-`npm test` single-unit render check (design S02 §6 T5); per-unit sleep timers (a timer set
