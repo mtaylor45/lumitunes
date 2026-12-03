@@ -305,8 +305,13 @@ function shellList() {
   return [...m[1].matchAll(/(['"])(.*?)\1/g)].map((x) => x[2]);
 }
 
-test('sw.js uses cache lumitunes-v2', () => {
-  assert.match(read(path.join(PUBLIC, 'sw.js')), /const\s+CACHE\s*=\s*['"]lumitunes-v2['"]/);
+test('sw.js uses cache lumitunes-v3', () => {
+  assert.match(read(path.join(PUBLIC, 'sw.js')), /const\s+CACHE\s*=\s*['"]lumitunes-v3['"]/);
+});
+
+test('sw.js SHELL lists /js/views/ma.js (S03 A14)', () => {
+  assert.ok(shellList().includes('/js/views/ma.js'), 'SHELL lacks /js/views/ma.js');
+  assert.ok(fs.existsSync(path.join(PUBLIC, 'js/views/ma.js')), 'public/js/views/ma.js does not exist');
 });
 
 test('sw.js SHELL lists every public/js file', () => {
@@ -338,4 +343,177 @@ test('app.js is a thin entry: no view code remains in it', () => {
   const app = read(path.join(PUBLIC, 'app.js'));
   assert.ok(importSpecs(app).length >= VIEWS.length, 'app.js should import the split modules');
   assert.ok(app.split('\n').length < 300, `app.js still has ${app.split('\n').length} lines`);
+});
+
+// ---------------------------------------------------------------------------------------------
+// S03 A14 (design section 6): single-unit render check through the viewHtml(route) test hook, and the
+// sheet focus trap. Browser globals are stubbed; nothing here needs a DOM.
+import { pathToFileURL } from 'node:url';
+import { Hub } from '../src/hub.js';
+import { defaults } from '../src/store.js';
+
+const TOKEN_CANARY = 'MA-TOKEN-CANARY-9f3a';
+const stubGlobal = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+const mem = new Map();
+stubGlobal('localStorage', { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) });
+stubGlobal('location', { hash: '#home', search: '' });
+
+// Dynamic imports so a missing export fails one test, not the file. No top-level await: with
+// --test-force-exit (npm test) tests registered after a top-level await are silently dropped.
+const importPub = (f) => import(pathToFileURL(path.join(PUBLIC, f)).href);
+let loaded;
+function load() {
+  loaded ??= (async () => {
+    const core = await importPub('js/core.js').catch((e) => ({ loadError: e }));
+    const renderMod = await importPub('js/render.js').catch((e) => ({ loadError: e }));
+    const viewMods = {};
+    for (const f of walk(path.join(PUBLIC, 'js', 'views')).filter((x) => x.endsWith('.js')).sort()) {
+      viewMods[rel(f)] = await importPub(rel(f)).catch((e) => ({ loadError: e }));
+    }
+    return { core, renderMod, viewMods };
+  })();
+  return loaded;
+}
+
+/** The real single-unit state shape from Hub#state(), with a given `ma` block. */
+function singleUnitState(ma) {
+  const store = { data: defaults(), save() {} };
+  const library = { tracks: new Map(), scanning: false, scannedAt: null, get: () => undefined, scan: async () => {} };
+  const hub = new Hub({ store, library, port: 0 });
+  try {
+    const st = JSON.parse(JSON.stringify(hub.state()));
+    st.ma = ma;
+    return st;
+  } finally { hub.dispose(); }
+}
+
+const PLAYERS = [
+  { id: 'uuid:sim-1', name: 'Living room', provider: 'dlna', available: true },
+  { id: 'uuid:sim-2', name: 'Kitchen <b>x</b>', provider: 'dlna', available: false },
+];
+const maFixture = (status, over = {}) => ({
+  enabled: true, url: 'ws://ma.local:8095/ws', hasToken: true, token: TOKEN_CANARY, // a stray `token` must never be rendered
+  status: { state: 'connected', code: null, message: null, serverVersion: '2.6.1', schemaVersion: 26, since: 0, attempt: 0, nextRetryAt: null, ...status },
+  players: PLAYERS,
+  mapping: [{ device: 'main', playerId: 'uuid:sim-1', playerName: 'Living room', how: 'udn', ok: true }],
+  ...over,
+});
+
+const MA_STATES = [
+  { state: 'idle' }, { state: 'connecting' }, { state: 'authenticating' }, { state: 'connected' },
+  { state: 'reconnecting', code: 'MA_UNREACHABLE', message: 'unreachable', attempt: 3, nextRetryAt: Date.now() + 12000 },
+  ...['MA_BAD_URL', 'MA_AUTH_REQUIRED', 'MA_AUTH_FAILED', 'MA_VERSION_TOO_OLD', 'MA_PROTOCOL', 'MA_DROPPED', 'MA_TIMEOUT', 'MA_COMMAND_FAILED', 'MA_NOT_CONFIGURED', 'MA_DISABLED']
+    .map((code) => ({ state: 'failed', code, message: `${code} message` })),
+];
+
+const count = (html, re) => (html.match(re) ?? []).length;
+
+test('A14 render.js exports the viewHtml(route) test hook', async () => {
+  const { renderMod } = await load();
+  assert.ok(!renderMod.loadError, `render.js failed to import under stubs: ${renderMod.loadError?.message}`);
+  assert.equal(typeof renderMod.viewHtml, 'function', 'viewHtml is not exported');
+});
+
+test('A14 every view module imports under the stubs (no duplicate action keys)', async () => {
+  const { viewMods } = await load();
+  for (const [f, m] of Object.entries(viewMods)) assert.ok(!m.loadError, `${f}: ${m.loadError?.message}`);
+  assert.ok('js/views/ma.js' in viewMods, 'views/ma.js is missing');
+  assert.ok(!Object.keys(viewMods).some((f) => /Duplicate/.test(viewMods[f].loadError?.message ?? '')));
+});
+
+const ROUTES = ['home', 'light', 'music', 'routines', 'settings'];
+
+test('A14 single-unit fixture: every view renders with no switcher and no addDevice outside Settings', async () => {
+  const { core, renderMod } = await load();
+  assert.equal(typeof renderMod.viewHtml, 'function', 'viewHtml is not exported');
+  core.setState(singleUnitState(maFixture({})));
+  assert.equal(core.S.devices.length, 1, 'fixture is a single-unit state');
+  for (const route of ROUTES) {
+    for (const tab of route === 'music' ? ['library', 'sources', 'radio', 'queue'] : [null]) {
+      if (tab) core.ui.tab = tab;
+      globalThis.location.hash = `#${route}`;
+      const html = renderMod.viewHtml(route);
+      assert.equal(typeof html, 'string', `${route}${tab ? '/' + tab : ''} returned ${typeof html}`);
+      assert.ok(html.length > 20, `${route} rendered nothing`);
+      assert.doesNotMatch(html, /switchDevice|data-act="switcher"|brand-btn/, `${route}: switcher marker in a single-unit view`);
+      assert.equal(count(html, /data-act="addDevice"/g), route === 'settings' ? 1 : 0, `${route}: addDevice count`);
+      assert.doesNotMatch(html, new RegExp(TOKEN_CANARY), `${route}: token leaked into HTML`);
+      assert.doesNotMatch(html, /undefined|\[object Object\]|NaN/, `${route}: unrendered value`);
+    }
+  }
+});
+
+test('A14 Settings has exactly one addDevice and exactly one MA card', async () => {
+  const { core, renderMod } = await load();
+  assert.equal(typeof renderMod.viewHtml, 'function', 'viewHtml is not exported');
+  core.setState(singleUnitState(maFixture({})));
+  const html = renderMod.viewHtml('settings');
+  assert.equal(count(html, /data-act="addDevice"/g), 1);
+  assert.equal(count(html, /data-card="ma"/g), 1, 'one data-card="ma" block');
+});
+
+test('A14 the MA card renders for every status.state and code, enabled or not, and never shows the token', async () => {
+  const { core, renderMod } = await load();
+  assert.equal(typeof renderMod.viewHtml, 'function', 'viewHtml is not exported');
+  for (const status of MA_STATES) {
+    for (const enabled of [true, false]) {
+      core.setState(singleUnitState(maFixture(status, { enabled })));
+      let html;
+      assert.doesNotThrow(() => { html = renderMod.viewHtml('settings'); }, `${status.state}/${status.code}/${enabled}`);
+      assert.equal(count(html, /data-card="ma"/g), 1, `${status.state}/${status.code}: card present`);
+      assert.doesNotMatch(html, new RegExp(TOKEN_CANARY), `${status.state}: token leaked`);
+      assert.equal(count(html, /data-act="addDevice"/g), 1);
+      assert.doesNotMatch(html, /switchDevice|data-act="switcher"/);
+      assert.doesNotMatch(html, /<b>x<\/b>/, 'player names are escaped');
+    }
+  }
+});
+
+test('A14 the MA card copes with an unlinked unit, no players, and a missing ma block', async () => {
+  const { core, renderMod } = await load();
+  assert.equal(typeof renderMod.viewHtml, 'function', 'viewHtml is not exported');
+  for (const ma of [
+    maFixture({}, { mapping: [{ device: 'main', playerId: null, playerName: null, how: null, ok: false }] }),
+    maFixture({ state: 'idle' }, { players: [], mapping: [] }),
+    maFixture({}, { hasToken: false }),
+  ]) {
+    core.setState(singleUnitState(ma));
+    assert.doesNotThrow(() => renderMod.viewHtml('settings'));
+  }
+});
+
+test('A14 nextFocusIndex wraps in both directions', async () => {
+  const { core, renderMod } = await load();
+  assert.equal(typeof renderMod.nextFocusIndex, 'function', 'nextFocusIndex is not exported');
+  const f = renderMod.nextFocusIndex;
+  assert.equal(f(3, 0, false), 1);
+  assert.equal(f(3, 1, false), 2);
+  assert.equal(f(3, 2, false), 0, 'Tab on the last wraps to the first');
+  assert.equal(f(3, 2, true), 1);
+  assert.equal(f(3, 1, true), 0);
+  assert.equal(f(3, 0, true), 2, 'Shift+Tab on the first wraps to the last');
+  assert.equal(f(1, 0, false), 0);
+  assert.equal(f(1, 0, true), 0);
+  assert.equal(f(3, -1, false), 0, 'focus outside the sheet enters at the first');
+  assert.equal(f(3, -1, true), 2, 'Shift+Tab from outside enters at the last');
+  assert.equal(f(0, -1, false), -1, 'no focusable elements');
+});
+
+test('A14 trapFocus is exported, and app.js wires it into the keydown listener', async () => {
+  const { core, renderMod } = await load();
+  assert.equal(typeof renderMod.trapFocus, 'function', 'trapFocus is not exported');
+  const app = read(path.join(PUBLIC, 'app.js'));
+  assert.match(app, /\btrapFocus\b/, 'app.js does not use trapFocus');
+  assert.match(app, /keydown[\s\S]*trapFocus|trapFocus[\s\S]*keydown/, 'trapFocus is not wired to keydown');
+});
+
+test('A14 trapFocus ignores keys other than Tab and does nothing with no open sheet', async () => {
+  const { core, renderMod } = await load();
+  assert.equal(typeof renderMod.trapFocus, 'function', 'trapFocus is not exported');
+  let prevented = 0;
+  const ev = (key, shiftKey = false) => ({ key, shiftKey, preventDefault: () => { prevented++; } });
+  core.ui.sheet = null;
+  assert.doesNotThrow(() => renderMod.trapFocus(ev('a')));
+  assert.doesNotThrow(() => renderMod.trapFocus(ev('Tab')));
+  assert.equal(prevented, 0);
 });

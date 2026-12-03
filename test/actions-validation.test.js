@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createServer } from '../src/server.js';
 import { startSims, deviceFor, writeDataFile, tmpDir, apiClient, wait } from './helpers/sims.js';
 
-const LIGHT_CMD = /MODE CHOICE|MODE START|MODE STOP|RELAY/;
+const LIGHT_CMD = /MODE CHOICE|MODE STOP|RELAY/; // setEffect also powers on, so MODE START is not counted
 const sent = (sim) => sim.recorder.entries.filter((e) => LIGHT_CMD.test(e.cmd)).map((e) => e.cmd);
 const EFFECT = (n) => `FFAA MODE CHOICE ${String(n).padStart(2, '0')} BB`;
 
@@ -28,6 +28,13 @@ async function boot(t, n = 1) {
     assert.equal(r.status, 200, JSON.stringify(r.body));
   }
   for (const s of sims) s.recorder.clear();
+  // Bound runaway scene recursion so a missing guard fails the test instead of hanging the process.
+  const realRun = app.hub.runActions.bind(app.hub);
+  let calls = 0;
+  app.hub.runActions = (...a) => {
+    if (++calls > 200) throw new Error('runaway scene recursion (runActions called > 200 times)');
+    return realRun(...a);
+  };
   return { sims, sim: sims[0], app, api };
 }
 
