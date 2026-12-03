@@ -6,7 +6,7 @@ import './js/views/light.js';
 import { loadLibrary, handleInput as musicInput, handleChange as musicChange } from './js/views/music.js';
 import { handleInput as routinesInput, handleChange as routinesChange } from './js/views/routines.js';
 import { handleChange as settingsChange } from './js/views/settings.js';
-import { handleField, handleToggle } from './js/views/devices.js';
+import { handleField, handleBlur, handleToggle } from './js/views/devices.js';
 
 initToken();
 
@@ -89,6 +89,7 @@ document.addEventListener('submit', async (ev) => {
 });
 
 document.addEventListener('toggle', (ev) => handleToggle(ev.target), true);
+document.addEventListener('focusout', (ev) => handleBlur(ev.target));
 window.addEventListener('hashchange', () => { if (ui.sheet) closeSheet(); ui.browse = route() === 'music' ? ui.browse : null; render(); $('#view').focus({ preventScroll: true }); window.scrollTo(0, 0); });
 if ('mediaSession' in navigator) {
   for (const [a, fn] of [['play', 'toggle'], ['pause', 'toggle'], ['nexttrack', 'next'], ['previoustrack', 'prev']]) {

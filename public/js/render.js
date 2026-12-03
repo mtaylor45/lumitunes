@@ -43,7 +43,12 @@ export function renderSheet() {
   const active = document.activeElement;
   const keep = el.contains(active) ? active.dataset.id : undefined;
   el.innerHTML = (sheets[s.type] || (() => ''))();
-  el.setAttribute('aria-label', el.querySelector('h3')?.textContent || 'Dialog');
+  // The dialog is named by its heading. Multi-device sheets carry the id in their markup (devices.js), so the
+  // name is a real aria-labelledby reference. Single-unit sheets keep their markup byte-identical (UX 11), so
+  // they are named by the same heading text instead.
+  const h = el.querySelector('h3');
+  if (h?.id) { el.setAttribute('aria-labelledby', h.id); el.removeAttribute('aria-label'); }
+  else { el.removeAttribute('aria-labelledby'); el.setAttribute('aria-label', h?.textContent || 'Dialog'); }
   const want = s.focusId ?? keep;
   s.focusId = null;
   if (want) el.querySelector(`[data-id="${CSS.escape(want)}"]`)?.focus({ preventScroll: true });

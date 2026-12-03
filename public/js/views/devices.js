@@ -45,6 +45,7 @@ function deviceFields(sh) {
   const num = 'inputmode="numeric"';
   return `${field(sh, 'name', 'Name', { value: d.name, ph: 'Roof', hint: 'Shown in the device list.', mode: 'maxlength="40"' })}
     ${field(sh, 'host', 'IP address', { value: d.host, ph: '192.168.1.50', hint: 'Its address on your home WiFi, not 10.10.10.254.', mode: 'inputmode="decimal" autocapitalize="none" spellcheck="false"' })}
+    <div id="warn-host">${d.host.trim() === WARN_IP ? warnBox() : ''}</div>
     <details class="moreopts" data-more ${sh.more || e.port || e.localPort || e.tcpPort ? 'open' : ''}><summary>More options</summary>
       ${field(sh, 'port', 'UDP port', { value: d.port, type: 'number', mode: num, hint: 'Leave this unless your setup is unusual.' })}
       ${field(sh, 'localPort', 'Local UDP port', { value: d.localPort, type: 'number', mode: num, hint: '0 means automatic. If socket or sound readings never arrive, give each device its own number.' })}
@@ -158,7 +159,7 @@ function switcherSheet() {
     return row(g.id, g.name, sub, { selected: sel === g.id, disabled: !members.length, icn: 'group' });
   }).join('');
   const label = (t) => (groupsOf().length ? `<p class="muted small sec-label">${t}</p>` : '');
-  return `<h3>Choose device</h3>
+  return `<h3 id="sheetTitle">Choose device</h3>
     ${label('Devices')}${units}
     ${groupsOf().length ? `${label('Groups')}${groups}` : ''}
     ${row(ALL, 'All devices', `${countOf(unitsOf().length)} · ${groupStatus(unitsOf())}`, { selected: sel === ALL, icn: 'speaker' })}`;
@@ -171,11 +172,11 @@ export function addDevice() {
 }
 function addSheet() {
   const sh = ui.sheet;
-  if (sh.added) return `<h3>Added ${esc(sh.added.name)}.</h3>
+  if (sh.added) return `<h3 id="sheetTitle">Added ${esc(sh.added.name)}.</h3>
     <div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="addDone" data-id="submit">Done</button></div>`;
-  if (unitsOf().length >= 16) return `<h3>Add a LiteTunes</h3><p class="note">${LIMIT}</p>`;
-  const showWarn = unitsOf().some((u) => u.host === WARN_IP) || sh.draft.host.trim() === WARN_IP;
-  return `<h3>Add a LiteTunes</h3>
+  if (unitsOf().length >= 16) return `<h3 id="sheetTitle">Add a LiteTunes</h3><p class="note">${LIMIT}</p>`;
+  const showWarn = unitsOf().some((u) => u.host === WARN_IP);
+  return `<h3 id="sheetTitle">Add a LiteTunes</h3>
     ${showWarn ? warnBox() : ''}
     ${sh.formError ? `<p class="field-error" role="alert">${esc(sh.formError)}</p>` : ''}
     <form class="stack" data-form="addDevice" novalidate>
@@ -194,7 +195,7 @@ export function editDevice(id) {
 function editSheet() {
   const sh = ui.sheet;
   const u = unitById(sh.id);
-  if (!u) return '<h3>Edit device</h3><p class="note">That device was removed.</p>';
+  if (!u) return '<h3 id="sheetTitle">Edit device</h3><p class="note">That device was removed.</p>';
   const isDefault = u.id === S.defaultDevice;
   const groupsWith = groupsOf().filter((g) => g.members.some((m) => m.device === u.id)).map((g) => g.name);
   const steps = stepsUsing(u.id);
@@ -202,7 +203,7 @@ function editSheet() {
     ${groupsWith.length ? `<p class="small">It will leave these groups: ${esc(groupsWith.join(', '))}.</p>` : ''}
     ${steps ? `<p class="small">${stepsText(steps)}</p>` : ''}
     <div class="row"><button class="btn grow" data-act="cancelConfirm" data-id="cancelConfirm">Cancel</button><button class="btn danger grow" data-act="removeDevice" data-id="removeDevice">Remove ${esc(u.name)}</button></div></div>`;
-  return `<h3>Edit ${esc(u.name)}</h3>
+  return `<h3 id="sheetTitle">Edit ${esc(u.name)}</h3>
     ${u.lastError ? `<p class="field-error">${icon('warn')} Last command didn't go through. Check the IP address and power.</p>` : ''}
     ${sh.formError ? `<p class="field-error" role="alert">${esc(sh.formError)}</p>` : ''}
     <form class="stack" data-form="editDevice" novalidate>
@@ -264,7 +265,7 @@ function memberRow(m, i, sh) {
     </div>
     <label class="field delay"><span>Delay (ms)</span><input type="number" inputmode="numeric" min="0" max="10000" step="10" data-gi="${i}" data-id="delay-${i}" value="${esc(m.offsetMs)}" aria-label="Delay (ms) for ${esc(name)}" ${u ? '' : 'disabled'} ${err ? 'aria-invalid="true"' : ''}></label>
     ${i === 0 ? '<p class="muted small">The first device is usually 0.</p>' : ''}
-    ${err ? `<p class="field-error">${esc(err)}</p>` : ''}
+    ${err ? `<p class="field-error" id="err-delay-${i}">${esc(err)}</p>` : ''}
   </div>`;
 }
 function groupSheet() {
@@ -276,7 +277,7 @@ function groupSheet() {
   const help = sh.chasing ? '' : !sh.saved ? 'Save the group first, then test it.' : dirty ? 'Save your changes to test them.' : '';
   const pick = unitsOf().filter((u) => !d.members.some((m) => m.device === u.id));
   const gap = toInt(d.gap);
-  return `<h3>${d.id ? `Edit ${esc(sh.savedName)}` : 'New group'}</h3>
+  return `<h3 id="sheetTitle">${d.id ? `Edit ${esc(sh.savedName)}` : 'New group'}</h3>
     ${sh.formError ? `<p class="field-error" role="alert">${esc(sh.formError)}</p>` : ''}
     <div class="stack">
       <div class="fieldset"><label class="field"><span>Name</span><input type="text" data-f="name" data-id="name" value="${esc(d.name)}" placeholder="Front yard" maxlength="40" autocomplete="off" ${e.name ? 'aria-invalid="true" aria-describedby="err-name"' : ''}></label>${e.name ? `<p class="field-error" id="err-name">${esc(e.name)}</p>` : ''}</div>
@@ -324,13 +325,44 @@ async function saveGroup(sh) {
 }
 
 // ------------------------------------------------------------------ fields, toggles, sheet wiring
+// Error text for one field, updated in place: typing or blurring never re-renders the sheet, so focus stays put.
+function setFieldError(el, key, msg) {
+  const wrap = el.closest('.fieldset, .member');
+  const id = `err-${key}`;
+  wrap?.querySelector(`#${id}`)?.remove();
+  const ids = (el.getAttribute('aria-describedby') || '').split(' ').filter((x) => x && x !== id);
+  if (msg) {
+    const p = document.createElement('p');
+    p.className = 'field-error'; p.id = id; p.textContent = msg;
+    wrap?.append(p);
+    ids.push(id);
+    el.setAttribute('aria-invalid', 'true');
+  } else el.removeAttribute('aria-invalid');
+  if (ids.length) el.setAttribute('aria-describedby', ids.join(' ')); else el.removeAttribute('aria-describedby');
+}
+
 // Called from app.js on input and change. Keeps the draft current so that a re-render never loses typed values.
+// Changing a field clears its error, and typing 10.10.10.254 shows the WiFi notice under the IP field (UX 4.3).
 export function handleField(el) {
   const sh = ui.sheet;
   if (!sh?.draft || !el.closest?.('#sheet')) return;
   if (el.dataset.f === undefined && el.dataset.gi === undefined) return;
   setField(sh.draft, el);
+  const key = el.dataset.gi !== undefined ? `delay-${el.dataset.gi}` : el.dataset.f;
+  if (sh.errors?.[key]) { delete sh.errors[key]; setFieldError(el, key, null); }
+  if (key === 'host') { const slot = document.getElementById('warn-host'); if (slot) slot.innerHTML = el.value.trim() === WARN_IP ? warnBox() : ''; }
   if (sh.type === 'group') { const p = $('#grpPreview'); if (p) p.textContent = previewText(sh.draft); }
+}
+// Host is checked when the field loses focus (UX 4.2), with the same rules as on submit.
+export function handleBlur(el) {
+  const sh = ui.sheet;
+  if (!sh?.draft || !el.closest?.('#sheet') || el.dataset.f !== 'host') return;
+  if (sh.type !== 'addDevice' && sh.type !== 'editDevice') return;
+  setField(sh.draft, el);
+  const msg = checkDevice(sh.draft, sh.type === 'editDevice' ? sh.id : null).host ?? null;
+  sh.errors = sh.errors ?? {};
+  if (msg) sh.errors.host = msg; else delete sh.errors.host;
+  setFieldError(el, 'host', msg);
 }
 export function handleToggle(el) {
   if (el.matches?.('details[data-more]') && ui.sheet) ui.sheet.more = el.open;
