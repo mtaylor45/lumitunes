@@ -473,6 +473,11 @@
           "agent": "lt-frontend-dev",
           "task": "F1-F2",
           "at": "2026-12-03T11:13:55Z"
+        },
+        {
+          "agent": "lt-ux-designer",
+          "task": "U2",
+          "at": "2026-12-03T11:25:27Z"
         }
       ],
       "modelLog": [
@@ -524,6 +529,13 @@
           "planned": "sonnet",
           "chosen": "haiku",
           "reason": "conserve"
+        },
+        {
+          "agent": "lt-ux-designer",
+          "task": "U2",
+          "planned": "haiku",
+          "chosen": "haiku",
+          "reason": "conserve; already lowest tier"
         }
       ],
       "usageLog": [
@@ -578,6 +590,16 @@
             "rateLimit": "allowed_warning seven_day",
             "contextPct": 50,
             "costUsd": 36.78
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-03T11:25:27Z",
+          "gate": "lt-ux-designer U2",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 52,
+            "costUsd": 37.65
           },
           "mode": "conserve"
         }
