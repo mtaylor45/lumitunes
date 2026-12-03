@@ -26,6 +26,8 @@ export const deviceDefaults = (id) => ({
   relays: Array.from({ length: 6 }, (_, i) => ({ ch: i + 1, name: `Socket ${i + 1}`, enabled: i < 2 })),
 });
 
+export const maDefaults = () => ({ enabled: false, url: '', token: '', players: [] });
+
 export const defaults = () => ({
   defaultDevice: 'main',
   devices: [deviceDefaults('main')],
@@ -91,6 +93,7 @@ const isValidVersion = (v) => Number.isInteger(v) && v >= 0;
  */
 function v2Problem(data) {
   const { devices, groups } = data;
+  if (Object.hasOwn(data, 'ma') && !isPlainObject(data.ma)) return 'has an "ma" value that is not an object';
   if (devices === undefined) return null;
   if (!Array.isArray(devices)) return 'has a "devices" value that is not a list';
   const ids = new Set();
@@ -168,6 +171,7 @@ function withDefaults(saved) {
     devices,
     groups: Array.isArray(saved.groups) ? saved.groups : [],
     output: { ...d.output, ...saved.output },
+    ma: { ...maDefaults(), ...saved.ma, players: Array.isArray(saved.ma?.players) ? saved.ma.players : [] },
     schemaVersion: CURRENT_SCHEMA_VERSION, // eslint-disable-line no-dupe-keys
   };
 }
@@ -272,7 +276,7 @@ export class Store {
   flush() {
     clearTimeout(this.timer);
     const tmp = `${this.file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2));
+    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
     fs.renameSync(tmp, this.file);
   }
 
