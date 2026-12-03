@@ -171,11 +171,12 @@ for (const kind of ['scenes', 'schedules']) {
 
   test(`A13 ${kind}: staggerMs 5001, -1 and 1.5 on an action give 400 on POST and PUT, and nothing is stored`, async (t) => {
     const { app, api } = await boot(t);
+    const before = structuredClone(app.hub.store.data[kind]); // the data file gets default scenes/schedules
     for (const bad of [5001, -1, 1.5]) {
       const post = await api('POST', `/api/${kind}`, make('p', [{ type: 'power', on: true, staggerMs: bad }]));
       assert.equal(post.status, 400, `POST staggerMs ${bad}: ${JSON.stringify(post.body)}`);
     }
-    assert.equal(app.hub.store.data[kind].length, 0);
+    assert.deepEqual(app.hub.store.data[kind], before, 'a rejected POST stores nothing');
     const good = await api('POST', `/api/${kind}`, make('g', [{ type: 'power', on: true, staggerMs: 5000 }]));
     assert.equal(good.status, 200, JSON.stringify(good.body));
     for (const bad of [5001, -1, 1.5]) {

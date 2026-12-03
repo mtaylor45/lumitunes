@@ -34,6 +34,7 @@ export const defaults = () => ({
   groups: [],
   publicBaseUrl: '',
   output: { kind: 'auto', location: '' }, // auto | dlna | pcm
+  ma: maDefaults(),
   showGpio: false,
   stations: [
     { id: 'somafm-groovesalad', name: 'SomaFM Groove Salad', url: 'https://ice1.somafm.com/groovesalad-128-mp3' },

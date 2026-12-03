@@ -1,7 +1,7 @@
 import os from 'node:os';
 import { EventEmitter } from 'node:events';
 import { PcmStreamer } from './device/pcm.js';
-import { DEVICE_TIMER_HOURS, EFFECT_COUNT } from './device/commands.js';
+import { DEVICE_TIMER_HOURS, EFFECT_COUNT, RELAY_COUNT } from './device/commands.js';
 import { discover, describe } from './upnp/ssdp.js';
 import { browse } from './upnp/soap.js';
 import { parseDidl } from './upnp/didl.js';
@@ -9,6 +9,7 @@ import { Player } from './player.js';
 import { Store, DEVICE_ID_RE, deviceDefaults } from './store.js';
 import { Unit, resolveTargets, fanOut, RegistryError, UnknownDeviceError } from './units.js';
 import { EVENTS } from './events.js';
+import { MaService } from './ma/service.js';
 
 const EVENT_NAMES = new Set(Object.values(EVENTS));
 
@@ -39,6 +40,7 @@ export class Hub extends EventEmitter {
     this.scheduleTimer = setInterval(() => this.tickSchedules(), 15000);
     this.discoveryTimer = null;
     this.pending = null;
+    this.ma = new MaService({ store, hub: this });
   }
 
   #attach(unit) {
@@ -69,6 +71,7 @@ export class Hub extends EventEmitter {
   }
 
   async start() {
+    this.ma.start();
     this.library.scan().then(() => this.changed());
     await this.refreshDevices().catch(() => {});
     if (this.disposed) return;
@@ -136,6 +139,7 @@ export class Hub extends EventEmitter {
       devices: [...this.units.values()].map((u) => this.snapshotUnit(u)),
       defaultDevice: du.id,
       groups: s.groups,
+      ma: this.ma.snapshot(),
     };
   }
 
@@ -246,6 +250,28 @@ export class Hub extends EventEmitter {
     return this.snapshotUnit(unit);
   }
 
+  /** Validate everything, then apply: a bad field leaves the settings untouched. */
+  async applySettings(b = {}) {
+    const target = b.defaultDevice !== undefined ? this.unit(String(b.defaultDevice)) : this.defaultUnit;
+    let fields = null;
+    if (b.device) {
+      const p = { ...b.device };
+      if (typeof p.name === 'string' && !p.name.trim()) delete p.name;
+      fields = this.#cleanUnitFields(p, target.config);
+      this.#checkSockets({ ...target.config, ...fields }, target.id);
+    }
+    if (b.publicBaseUrl !== undefined && (typeof b.publicBaseUrl !== 'string' || b.publicBaseUrl.length > 500)) {
+      throw new RegistryError(400, 'publicBaseUrl must be a string of at most 500 characters');
+    }
+    if (b.defaultDevice !== undefined) await this.setDefaultUnit(target.id);
+    if (fields) this.updateUnit(target.id, fields);
+    if (b.publicBaseUrl !== undefined) this.store.data.publicBaseUrl = b.publicBaseUrl;
+    if (b.showGpio !== undefined) this.store.data.showGpio = !!b.showGpio;
+    this.store.save();
+    this.changed();
+    return this.state().settings;
+  }
+
   reconfigureDevice(patch) {
     // v0.1 PUT /api/settings posted name: '' when the field was cleared; keep the current name, not a 400.
     const p = { ...patch };
@@ -262,6 +288,7 @@ export class Hub extends EventEmitter {
     for (const g of this.store.data.groups) g.members = g.members.filter((m) => m.device !== id);
     if (this.sleepTimer) this.sleepTimer.targets = this.sleepTimer.targets.filter((x) => x !== id);
     unit.dispose();
+    this.ma.dropDevice(id);
     this.store.save();
     this.changed();
   }
@@ -350,6 +377,7 @@ export class Hub extends EventEmitter {
       if (manual) found.push(await describe(manual).catch(() => null));
       for (const d of found.filter(Boolean)) this.devices.set(d.id, d);
       await this.autoSelectOutput();
+      this.ma.remap();
     } finally {
       this.discovering = false;
       this.changed();
@@ -385,6 +413,7 @@ export class Hub extends EventEmitter {
   async addManualRenderer(location) {
     const d = await describe(location);
     this.devices.set(d.id, d);
+    this.ma.remap();
     if (d.kind === 'renderer') {
       this.store.data.output = { kind: 'dlna', id: d.id, location };
       this.store.save();
@@ -407,25 +436,66 @@ export class Hub extends EventEmitter {
   }
 
   // ---------------------------------------------------------------- scenes & schedules
-  #validateActions(actions, seen = new Set()) {
-    const plan = actions.map((a) => {
-      if (a.type === 'effect') {
-        const n = Number(a.n);
-        if (n < 1 || n > EFFECT_COUNT) throw new RangeError('effect 1-10');
-      }
+  static ACTION_TYPES = new Set(['power', 'effect', 'relay', 'relaysAll', 'sleep', 'volume', 'volumeRamp', 'play', 'pause', 'stop', 'scene', 'wait']);
+  static MAX_SCENE_DEPTH = 8;
+
+  #checkStagger(v) {
+    if (v !== undefined && v !== null && (!Number.isInteger(v) || v < 0 || v > 5000)) throw new RegistryError(400, 'staggerMs must be an integer from 0 to 5000');
+  }
+
+  /** Shape of one action (no device lookups). Throws RegistryError(400). */
+  #checkActionShape(a) {
+    if (!a || typeof a !== 'object' || Array.isArray(a) || typeof a.type !== 'string') throw new RegistryError(400, 'each action needs a type');
+    if (!Hub.ACTION_TYPES.has(a.type)) throw new RegistryError(400, `Unknown action type: ${a.type}`);
+    const num = (v, name) => {
+      if (v === undefined || v === null || v === '' || typeof v === 'boolean' || !Number.isFinite(Number(v))) throw new RegistryError(400, `${a.type}: ${name} must be a number`);
+    };
+    const int = (v, name, min, max) => {
+      const n = typeof v === 'string' && v.trim() === '' ? NaN : Number(v);
+      if (v === null || typeof v === 'boolean' || !Number.isInteger(n) || n < min || n > max) throw new RegistryError(400, `${a.type}: ${name} must be an integer from ${min} to ${max}`);
+    };
+    if (a.on !== undefined && typeof a.on !== 'boolean') throw new RegistryError(400, `${a.type}: on must be true or false`);
+    this.#checkStagger(a.staggerMs);
+    switch (a.type) {
+      case 'effect': int(a.n, 'n', 1, EFFECT_COUNT); break;
+      case 'relay': int(a.ch, 'ch', 1, RELAY_COUNT); break;
+      case 'sleep': num(a.minutes, 'minutes'); break;
+      case 'wait': num(a.seconds, 'seconds'); break;
+      case 'volume': num(a.value, 'value'); break;
+      case 'volumeRamp': num(a.to, 'to'); num(a.minutes, 'minutes'); break;
+      case 'scene': if (typeof a.id !== 'string') throw new RegistryError(400, 'scene: id required'); break;
+      default:
+    }
+  }
+
+  /** Save-time check: a list of at most 50 well-formed actions. Unit existence is not checked. */
+  #checkActionList(actions) {
+    if (actions === undefined) return;
+    if (!Array.isArray(actions)) throw new RegistryError(400, 'actions must be a list');
+    if (actions.length > 50) throw new RegistryError(400, 'at most 50 actions');
+    for (const a of actions) this.#checkActionShape(a);
+  }
+
+  /** Run-time check: shapes, unit/group existence, nested scenes (skipping any already on the stack). Returns the target plan. */
+  #validateActions(actions, stack = []) {
+    this.#checkActionList(actions);
+    return actions.map((a) => {
       if (['power', 'effect', 'relay', 'relaysAll', 'sleep'].includes(a.type)) return this.resolve(a.device, a.staggerMs);
-      if (a.type === 'scene' && !seen.has(a.id)) {
+      if (a.type === 'scene' && !stack.includes(a.id)) {
         const sc = this.store.data.scenes.find((x) => x.id === a.id);
-        if (sc && a.id !== this.runningSceneId) this.#validateActions(sc.actions, new Set([...seen, a.id]));
+        if (sc) {
+          if (stack.length >= Hub.MAX_SCENE_DEPTH) throw new RegistryError(400, `Scenes are nested more than ${Hub.MAX_SCENE_DEPTH} deep`);
+          this.#validateActions(sc.actions, [...stack, a.id]);
+        }
       }
       return null;
     });
-    return plan;
   }
 
-  async runActions(actions = []) {
-    // Resolve every target first: an unknown id fails with 404 before any command is sent.
-    const plan = this.#validateActions(actions);
+  /** `stack` holds the ids of the scenes currently running in this call chain; a scene already on it is skipped. */
+  async runActions(actions = [], { stack = [] } = {}) {
+    // Validate everything first: nothing is sent when any step (or nested step) is bad.
+    const plan = this.#validateActions(actions, stack);
     const fan = (targets, fn) => fanOut(targets, fn, { timers: this.fanoutTimers });
     for (const [i, a] of actions.entries()) {
       const targets = plan[i];
@@ -450,8 +520,8 @@ export class Hub extends EventEmitter {
         case 'pause': await this.player.pause().catch(() => {}); break;
         case 'stop': await this.player.stop().catch(() => {}); break;
         case 'scene': {
-          const sc = this.store.data.scenes.find((s) => s.id === a.id);
-          if (sc && a.id !== this.runningSceneId) await this.runActions(sc.actions);
+          const sc = this.store.data.scenes.find((x) => x.id === a.id);
+          if (sc && !stack.includes(a.id)) await this.runActions(sc.actions, { stack: [...stack, a.id] });
           break;
         }
         case 'wait': await new Promise((r) => setTimeout(r, Number(a.seconds) * 1000)); break;
@@ -463,8 +533,7 @@ export class Hub extends EventEmitter {
   async runScene(id) {
     const sc = this.store.data.scenes.find((s) => s.id === id);
     if (!sc) throw new Error('Unknown scene');
-    this.runningSceneId = id;
-    try { await this.runActions(sc.actions); } finally { this.runningSceneId = null; }
+    await this.runActions(sc.actions, { stack: [id] });
   }
 
   tickSchedules(now = new Date()) {
@@ -485,6 +554,7 @@ export class Hub extends EventEmitter {
     const list = this.store.data[kind];
     if (!obj.id) obj.id = Store.id();
     const i = list.findIndex((x) => x.id === obj.id);
+    if (kind === 'scenes' || kind === 'schedules') this.#checkActionList(i >= 0 ? { ...list[i], ...obj }.actions : obj.actions);
     if (i >= 0) list[i] = { ...list[i], ...obj }; else list.push(obj);
     this.store.save();
     this.changed();
@@ -509,5 +579,6 @@ export class Hub extends EventEmitter {
     this.clearSleepTimer();
     this.player.dispose();
     for (const u of this.units.values()) u.dispose();
+    this.ma.stop().catch(() => {});
   }
 }

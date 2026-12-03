@@ -7,6 +7,7 @@ export const EVENTS = Object.freeze({
   TRIGGER: 'trigger',
   DEVICE_ERROR: 'device-error',
   STATE_CHANGED: 'state-changed',
+  MA_STATUS: 'ma-status',
 });
 
 /** @typedef {object} QueueItem  A Player queue item, as exposed in the player snapshot. */
@@ -24,3 +25,5 @@ export const EVENTS = Object.freeze({
 /** deviceId is always present (the default device's id for pcm errors). @typedef {{at:number, source:'udp'|'pcm', message:string, code?:string|number, command?:string, deviceId:string}} DeviceError */
 
 /** state = Hub#state(), unchanged shape. @typedef {{at:number, state:object}} StateChanged */
+
+/** Music Assistant connection state changed. The token is never in it. @typedef {{at:number, state:string, code:string|null, message:string|null}} MaStatus */

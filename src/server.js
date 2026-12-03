@@ -86,13 +86,7 @@ export function buildRoutes(hub) {
     // Light & device: v0.1 routes act on the default unit, /api/devices/:deviceId/... on the named one.
     ...lightRoutes('/api', () => hub.defaultUnit),
     ...lightRoutes('/api/devices/:deviceId', (p) => hub.unit(p.deviceId)),
-    'PUT /api/settings': async (_, b) => {
-      if (b.defaultDevice !== undefined) await hub.setDefaultUnit(String(b.defaultDevice));
-      if (b.device) hub.reconfigureDevice(b.device);
-      if (b.publicBaseUrl !== undefined) store.data.publicBaseUrl = String(b.publicBaseUrl);
-      if (b.showGpio !== undefined) store.data.showGpio = !!b.showGpio;
-      store.save(); hub.changed(); return hub.state().settings;
-    },
+    'PUT /api/settings': (_, b) => hub.applySettings(b),
 
     // Devices, groups, ad-hoc actions
     'GET /api/devices': () => [...hub.units.values()].map((u) => hub.snapshotUnit(u)),
@@ -113,6 +107,13 @@ export function buildRoutes(hub) {
       }
       await hub.runActions(b.actions);
     },
+
+    // Music Assistant
+    'GET /api/ma/status': () => hub.ma.snapshot(),
+    'PUT /api/ma/settings': (_, b) => hub.ma.applySettings(b),
+    'POST /api/ma/test': (_, b) => hub.ma.test(b),
+    'POST /api/ma/reconnect': () => hub.ma.reconnect(),
+    'PUT /api/ma/mapping/:deviceId': (p, b) => hub.ma.setMapping(p.deviceId, b.playerId),
 
     // Music
     'POST /api/outputs/discover': () => { hub.refreshDevices().catch(() => {}); },
