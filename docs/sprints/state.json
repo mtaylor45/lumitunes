@@ -671,15 +671,208 @@
     {
       "id": "S04",
       "title": "Music Assistant II: playback, output ownership, search",
-      "status": "pending",
+      "status": "done",
       "hardStop": false,
-      "startedAt": null,
-      "completedAt": null,
-      "baseCommit": null,
-      "pr": null,
-      "agentDispatches": 0,
-      "modelLog": [],
-      "usageLog": []
+      "startedAt": "2026-12-03T12:04:27Z",
+      "completedAt": "2026-12-03T18:09:06Z",
+      "baseCommit": "bf9bacaaaeb553668e869abdd60792aa13516d96",
+      "pr": 7,
+      "agentDispatches": [
+        {
+          "agent": "lt-architect",
+          "task": "design",
+          "at": "2026-12-03T12:04:27Z"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T1",
+          "at": "2026-12-03T12:08:21Z"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B1",
+          "at": "2026-12-03T12:36:15Z"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B2",
+          "at": "2026-12-03T12:53:41Z"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "F1",
+          "at": "2026-12-03T12:59:09Z"
+        },
+        {
+          "agent": "lt-ux-designer",
+          "task": "U2",
+          "at": "2026-12-03T17:53:43Z"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "UX fixes (resumed)",
+          "at": "2026-12-03T17:58:57Z"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "gate",
+          "at": "2026-12-03T17:58:57Z"
+        }
+      ],
+      "modelLog": [
+        {
+          "agent": "lt-architect",
+          "task": "design",
+          "planned": "opus",
+          "chosen": "sonnet",
+          "reason": "conserve: one tier down (opus-critical floor is sonnet)"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T1",
+          "planned": "opus",
+          "chosen": "sonnet",
+          "reason": "high in opus-critical sprint; conserve floor sonnet"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B1",
+          "planned": "opus",
+          "chosen": "sonnet",
+          "reason": "high in opus-critical sprint; conserve floor sonnet"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B2",
+          "planned": "sonnet",
+          "chosen": "haiku",
+          "reason": "medium; conserve one tier down"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "F1",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "high -> opus, conserve -> sonnet"
+        },
+        {
+          "agent": "lt-ux-designer",
+          "task": "U2",
+          "planned": "sonnet",
+          "chosen": "haiku",
+          "reason": "conserve"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "UX fixes (resumed)",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "resumed same agent"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "gate",
+          "planned": "opus",
+          "chosen": "sonnet",
+          "reason": "conserve; reviewer floor sonnet"
+        }
+      ],
+      "usageLog": [
+        {
+          "at": "2026-12-03T12:04:27Z",
+          "gate": "sprint-start",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day, resets 2026-12-09T20:00:00Z",
+            "contextPct": 61,
+            "costUsd": 40.77,
+            "budgetMode": "normal"
+          },
+          "mode": "conserve",
+          "note": "owner asked to start S04; opus-critical sprint"
+        },
+        {
+          "at": "2026-12-03T12:08:21Z",
+          "gate": "lt-test-engineer T1",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 63,
+            "costUsd": 41.53
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-03T12:36:15Z",
+          "gate": "lt-backend-dev B1",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 65,
+            "costUsd": 46.09
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-03T12:53:41Z",
+          "gate": "lt-backend-dev B2",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day"
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-03T12:59:09Z",
+          "gate": "lt-frontend-dev F1",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 70,
+            "costUsd": 49.0
+          },
+          "mode": "conserve",
+          "note": "context at 70%: end session after S04"
+        },
+        {
+          "at": "2026-12-03T17:53:43Z",
+          "gate": "lt-ux-designer U2 (failed dispatch)",
+          "signals": {
+            "rateLimit": "rejected five_hour (HTTP 429), resets 15:40Z"
+          },
+          "mode": "paused"
+        },
+        {
+          "at": "2026-12-03T17:53:55Z",
+          "gate": "resume U2",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day (5-hour reset passed)",
+            "contextPct": 74
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-03T17:58:57Z",
+          "gate": "lt-reviewer",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day"
+          },
+          "mode": "conserve"
+        }
+      ],
+      "decisions": [
+        "MA command/event names are still unverified (S03 human check open); S04 builds on src/ma/protocol.js constants only so a later correction stays in one file.",
+        "Design copy is in designs/S04.md, so no separate UX-spec dispatch (saves one).",
+        "To confirm at review: maPlay implicitly switches the unit to MA; library `play` is skipped while MA owns the unit unless takeOver:true.",
+        "--test-force-exit can silently drop tail tests of frontend.test.js under load (T1 finding); F1 to fix registration, gate checks the # tests total.",
+        "A maPlay that reaches MA switches the unit to MA even if play_media then fails (no rollback); matches the route behaviour.",
+        "Two ma-actions test bugs fixed by orchestrator: compare to default scenes/schedules instead of []; 'never flips' compares to the source before the MA-down block.",
+        "Only the default unit drives the global Player's passive mode; other units switch only their MaPlayer.",
+        "GET /api/ma/queue for a unit not on MA: 409 MA_NOT_ACTIVE (new code). Search with no cached providers returns noProviders without calling MA.",
+        "At close: 368 tests; one unidentified failure in ~15 full runs, not reproduced in 8 targeted reruns; carried to S05."
+      ],
+      "reviews": [
+        {
+          "at": "2026-12-03T18:09:06Z",
+          "verdict": "PASS",
+          "notes": "Two mediums fixed by orchestrator: in-flight playIndex could reach the renderer after releaseRenderer (now passive-first + await in-flight + re-check between calls; test fails without the fix); MA volume ramp now cancelled on switch to Lumitunes (no dedicated test, carried). Lows carried to S05."
+        }
+      ]
     },
     {
       "id": "S05",

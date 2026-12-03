@@ -9,9 +9,13 @@ import { Player } from './player.js';
 import { Store, DEVICE_ID_RE, deviceDefaults } from './store.js';
 import { Unit, resolveTargets, fanOut, RegistryError, UnknownDeviceError } from './units.js';
 import { EVENTS } from './events.js';
-import { MaService } from './ma/service.js';
+import { MaService, MaRequestError } from './ma/service.js';
+import { WIRE } from './ma/protocol.js';
 
 const EVENT_NAMES = new Set(Object.values(EVENTS));
+const MA_URI_RE = /^[a-z0-9_.+-]+:\/\/\S+$/;
+const MA_TRANSPORT = new Set(['play', 'pause', 'toggle', 'stop', 'next', 'prev', 'seek']);
+const QUEUE_OPTION = { now: 'replace', next: 'next', add: 'add' };
 
 /** Everything the API needs: device, light state, music, scenes and schedules. */
 export class Hub extends EventEmitter {
@@ -33,7 +37,7 @@ export class Hub extends EventEmitter {
     this.devices = new Map(); // UPnP devices by id
     this.discovering = false;
     this.player = new Player({ resolveTrack: (t) => this.resolveTrack(t), pcm: this.pcm });
-    this.player.on('track-changed', (p) => this.publish(EVENTS.TRACK_CHANGED, p));
+    this.player.on('track-changed', (p) => this.publish(EVENTS.TRACK_CHANGED, { ...p, source: 'lumitunes', deviceId: this.defaultUnit.id }));
     this.player.on('change', () => this.changed());
     this.sleepTimer = null;
     this.firedKeys = new Set();
@@ -41,6 +45,134 @@ export class Hub extends EventEmitter {
     this.discoveryTimer = null;
     this.pending = null;
     this.ma = new MaService({ store, hub: this });
+    this.ma.on('ma-player', (p) => {
+      p.on('track-changed', (e) => this.publish(EVENTS.TRACK_CHANGED, e));
+      p.on('change', () => this.changed());
+    });
+    this.applyOwnership();
+  }
+
+  // ---------------------------------------------------------------- ownership (S04 design section 1)
+  #sourceLock = Promise.resolve();
+
+  /** Run `fn` after every earlier source switch / ownership change has finished. */
+  #locked(fn) {
+    const p = this.#sourceLock.then(fn, fn);
+    this.#sourceLock = p.then(() => {}, () => {});
+    return p;
+  }
+
+  /** `music-assistant` only when chosen AND Music Assistant is on AND the unit has a mapped player; else `lumitunes`. */
+  effectiveSource(deviceId) {
+    const cfg = this.store.data.ma;
+    return cfg.sources[deviceId] === 'music-assistant' && cfg.enabled && this.ma.playerId(deviceId) ? 'music-assistant' : 'lumitunes';
+  }
+
+  /**
+   * Re-evaluate who owns the default unit's speaker: the Lumitunes Player is passive exactly while Music Assistant is
+   * effective there. Going passive while the Player is busy sends the renderer its one Stop first. Never rejects.
+   */
+  applyOwnership() {
+    this.changed();
+    if (this.effectiveSource(this.defaultUnit.id) === 'music-assistant' && this.player.status === 'stopped') this.player.setPassive(true); // nothing to stop: now
+    return this.#locked(() => this.#ownership()).catch((e) => console.error('[ownership]', e?.message ?? e));
+  }
+
+  async #ownership() {
+    if (this.disposed) return;
+    if (this.effectiveSource(this.defaultUnit.id) === 'music-assistant') {
+      this.ma.maPlayer(this.defaultUnit.id);
+      if (!this.player.passive) await this.player.releaseRenderer();
+    } else if (this.player.passive) this.player.setPassive(false);
+    this.changed();
+  }
+
+  get activePlayer() { return this.playerFor(this.defaultUnit.id); }
+
+  /** The player that drives `deviceId`'s speaker: its MaPlayer while Music Assistant is effective there, else the Lumitunes Player. */
+  playerFor(deviceId) {
+    this.unit(deviceId);
+    return this.effectiveSource(deviceId) === 'music-assistant' ? this.ma.maPlayer(deviceId) : this.player;
+  }
+
+  /**
+   * Switch a unit between Lumitunes and Music Assistant. Serialised; the side that stops does so first.
+   * @returns {Promise<{source:string, warnings:string[]}>}
+   */
+  setSource(deviceId, source) {
+    if (source !== 'lumitunes' && source !== 'music-assistant') return Promise.reject(new MaRequestError(400, 'MA_BAD_SOURCE', 'source must be "lumitunes" or "music-assistant"'));
+    try { this.unit(deviceId); } catch (e) { return Promise.reject(e); }
+    return this.#locked(() => this.#switchSource(deviceId, source));
+  }
+
+  async #switchSource(deviceId, source) {
+    const cfg = this.store.data.ma;
+    const warnings = [];
+    const isDefault = deviceId === this.defaultUnit.id;
+    if (source === 'music-assistant') {
+      if (this.effectiveSource(deviceId) === 'music-assistant') return { source, warnings };
+      if (!this.ma.connected) throw new MaRequestError(409, 'MA_NOT_CONNECTED', 'Music Assistant is not connected');
+      if (!this.ma.playerId(deviceId)) throw new MaRequestError(409, 'MA_NOT_MAPPED', 'This speaker is not linked to a Music Assistant player');
+      if (isDefault) await this.player.releaseRenderer(); // the one Stop; then passive
+      cfg.sources[deviceId] = 'music-assistant';
+      const mp = this.ma.maPlayer(deviceId);
+      this.store.save();
+      let t; // show what Music Assistant already has before anything else is sent, but never wait long
+      await Promise.race([mp.initialSync, new Promise((r) => { t = setTimeout(r, 3000); })]);
+      clearTimeout(t);
+    } else {
+      if (this.effectiveSource(deviceId) === 'music-assistant') {
+        const mp = this.ma.maPlayer(deviceId);
+        mp.cancelRamp(); // a fade or volumeRamp on Music Assistant must not keep fighting the new owner
+        try { await mp.stop({ timeoutMs: 3000 }); } catch { warnings.push('MA_STOP_FAILED'); } // never strand the user
+      }
+      cfg.sources[deviceId] = 'lumitunes';
+      this.store.save();
+    }
+    await this.#ownership();
+    this.changed();
+    return { source, warnings };
+  }
+
+  // ---------------------------------------------------------------- Music Assistant commands (routes and scene actions)
+  /** Put the unit on Music Assistant if it is not already (Lumitunes stops first). */
+  async #ensureMa(deviceId) {
+    if (this.effectiveSource(deviceId) !== 'music-assistant') await this.setSource(deviceId, 'music-assistant');
+  }
+
+  /** `mode`: now | next | add. Switches the unit to Music Assistant first. */
+  async maQueuePlay({ uri, mode = 'now', radio = false, device } = {}) {
+    const option = QUEUE_OPTION[mode];
+    if (!option) throw new RegistryError(400, 'mode must be now, next or add');
+    const unit = this.#unitFor(device);
+    await this.#ensureMa(unit.id);
+    await this.ma.request(WIRE.PLAY_MEDIA, { queue_id: this.ma.queueId(unit.id), media: uri, option, radio_mode: radio === true });
+  }
+
+  /** Transport on the unit's Music Assistant player, without switching the source. */
+  async maTransport(action, { seconds, device } = {}) {
+    if (!MA_TRANSPORT.has(action)) throw new RegistryError(400, `Unknown transport action: ${action}`);
+    const p = this.ma.maPlayer(this.#unitFor(device).id);
+    if (action === 'seek') return p.seek(seconds);
+    return p[action === 'prev' ? 'prev' : action]();
+  }
+
+  async maVolume(value, { device } = {}) { return this.ma.maPlayer(this.#unitFor(device).id).setVolume(value); }
+
+  /** A run-time Music Assistant failure inside a scene: note it, publish it, carry on. */
+  async #maSoft(deviceId, fn) {
+    try { await fn(); } catch (e) {
+      const message = e?.message ?? String(e);
+      try { this.ma.maPlayer(deviceId).setNote(message); } catch { /* unit vanished */ }
+      this.publish(EVENTS.DEVICE_ERROR, { source: 'ma', message, code: e?.code, deviceId });
+    }
+  }
+
+  /** pause / stop / volume steps: on the active player; a Lumitunes failure is ignored (as before), a Music Assistant one is reported. */
+  async #activeStep(fn) {
+    const p = this.activePlayer;
+    if (p === this.player) await fn(p).catch(() => {});
+    else await this.#maSoft(p.deviceId, () => fn(p));
   }
 
   #attach(unit) {
@@ -113,7 +245,7 @@ export class Hub extends EventEmitter {
     this.pending = setTimeout(() => { this.pending = null; this.publish(EVENTS.STATE_CHANGED, { state: this.state() }); }, 30);
   }
 
-  snapshotUnit(u) { return { ...u.snapshot(), default: u.id === this.defaultUnit.id }; }
+  snapshotUnit(u) { return { ...u.snapshot(), default: u.id === this.defaultUnit.id, source: this.effectiveSource(u.id) }; }
 
   state() {
     const s = this.store.data;
@@ -125,7 +257,7 @@ export class Hub extends EventEmitter {
       effects: c.effects,
       relays: c.relays.map((r) => ({ ...r, on: du.light.relays[r.ch - 1] })),
       showGpio: s.showGpio,
-      player: this.player.snapshot(),
+      player: this.activePlayer.snapshot(),
       outputs: this.outputs(),
       servers: [...this.devices.values()].filter((d) => d.kind === 'server').map(({ id, name }) => ({ id, name })),
       discovering: this.discovering,
@@ -162,11 +294,11 @@ export class Hub extends EventEmitter {
     if (DEVICE_TIMER_HOURS.includes(hours)) await fanOut(targets, (u) => u.setTimerHours(hours), { timers: this.fanoutTimers });
     const endsAt = Date.now() + minutes * 60000;
     const fadeMs = Math.min(5 * 60000, minutes * 60000 / 3);
-    const fadeT = fadeMusic && this.player.status === 'playing'
-      ? setTimeout(() => this.player.rampVolume(Math.min(5, this.player.volume), fadeMs), minutes * 60000 - fadeMs) : null;
+    const fadeT = fadeMusic && this.activePlayer.status === 'playing'
+      ? setTimeout(() => { const p = this.activePlayer; p.rampVolume(Math.min(5, p.volume), fadeMs); }, minutes * 60000 - fadeMs) : null;
     const t = setTimeout(async () => {
       this.sleepTimer = null;
-      await this.player.stop().catch(() => {});
+      await this.activePlayer.stop().catch(() => {});
       await fanOut(targets, (u) => u.setPower(false), { timers: this.fanoutTimers }).catch(() => {});
     }, minutes * 60000);
     this.sleepTimer = { endsAt, minutes, t, fadeT, targets: targets.map((x) => x.unit.id) };
@@ -290,6 +422,7 @@ export class Hub extends EventEmitter {
     unit.dispose();
     this.ma.dropDevice(id);
     this.store.save();
+    this.applyOwnership();
     this.changed();
   }
 
@@ -300,6 +433,7 @@ export class Hub extends EventEmitter {
     this.pcm.client = unit.client;
     this.pcm.tcpPort = Number(unit.config.tcpPort);
     this.store.save();
+    await this.applyOwnership();
     this.changed();
   }
 
@@ -387,7 +521,7 @@ export class Hub extends EventEmitter {
   async autoSelectOutput() {
     if (this.player.output) return;
     const pref = this.store.data.output;
-    if (pref.kind === 'pcm') return this.player.setOutput('pcm');
+    if (pref.kind === 'pcm') { await this.player.setOutput('pcm'); return this.applyOwnership(); }
     const renderers = [...this.devices.values()].filter((d) => d.kind === 'renderer');
     const preferred = renderers.find((r) => r.id === pref.id)
       || renderers.find((r) => r.location === pref.location)
@@ -395,10 +529,12 @@ export class Hub extends EventEmitter {
       || renderers.find((r) => new URL(r.location).hostname === this.defaultUnit.config.host)
       || renderers[0];
     if (preferred) await this.player.setOutput(preferred);
+    await this.applyOwnership();
   }
 
   async selectOutput(id) {
     if (id === 'pcm') {
+      if (this.effectiveSource(this.defaultUnit.id) === 'music-assistant') throw new MaRequestError(409, 'MA_SOURCE_ACTIVE', 'The speaker is on Music Assistant');
       await this.player.setOutput('pcm');
       this.store.data.output = { ...this.store.data.output, kind: 'pcm' };
     } else {
@@ -408,6 +544,7 @@ export class Hub extends EventEmitter {
       this.store.data.output = { ...this.store.data.output, kind: 'dlna', id };
     }
     this.store.save();
+    await this.applyOwnership();
   }
 
   async addManualRenderer(location) {
@@ -419,6 +556,7 @@ export class Hub extends EventEmitter {
       this.store.save();
       await this.player.setOutput(d);
     }
+    await this.applyOwnership();
     this.changed();
     return d;
   }
@@ -436,8 +574,9 @@ export class Hub extends EventEmitter {
   }
 
   // ---------------------------------------------------------------- scenes & schedules
-  static ACTION_TYPES = new Set(['power', 'effect', 'relay', 'relaysAll', 'sleep', 'volume', 'volumeRamp', 'play', 'pause', 'stop', 'scene', 'wait']);
+  static ACTION_TYPES = new Set(['power', 'effect', 'relay', 'relaysAll', 'sleep', 'volume', 'volumeRamp', 'play', 'pause', 'stop', 'scene', 'wait', 'maPlay', 'maTransport', 'maVolume']);
   static MAX_SCENE_DEPTH = 8;
+  static MAX_SCENE_STEPS = 1000;
 
   #checkStagger(v) {
     if (v !== undefined && v !== null && (!Number.isInteger(v) || v < 0 || v > 5000)) throw new RegistryError(400, 'staggerMs must be an integer from 0 to 5000');
@@ -464,6 +603,20 @@ export class Hub extends EventEmitter {
       case 'volume': num(a.value, 'value'); break;
       case 'volumeRamp': num(a.to, 'to'); num(a.minutes, 'minutes'); break;
       case 'scene': if (typeof a.id !== 'string') throw new RegistryError(400, 'scene: id required'); break;
+      case 'play': if (a.takeOver !== undefined && typeof a.takeOver !== 'boolean') throw new RegistryError(400, 'play: takeOver must be true or false'); break;
+      case 'maPlay':
+        if (typeof a.uri !== 'string' || a.uri.length < 1 || a.uri.length > 1000 || !MA_URI_RE.test(a.uri)) throw new RegistryError(400, 'maPlay: uri must be a Music Assistant uri like spotify://track/id (at most 1000 characters)');
+        for (const k of ['enqueue', 'radioMode']) if (a[k] !== undefined && typeof a[k] !== 'boolean') throw new RegistryError(400, `maPlay: ${k} must be true or false`);
+        break;
+      case 'maTransport':
+        if (!MA_TRANSPORT.has(a.action)) throw new RegistryError(400, `maTransport: action must be one of ${[...MA_TRANSPORT].join(', ')}`);
+        if (a.action === 'seek') {
+          if (typeof a.seconds !== 'number' || !Number.isFinite(a.seconds) || a.seconds < 0 || a.seconds > 86400) throw new RegistryError(400, 'maTransport: seconds must be a number from 0 to 86400');
+        } else if (a.seconds !== undefined) throw new RegistryError(400, 'maTransport: seconds is only for seek');
+        break;
+      case 'maVolume':
+        if (typeof a.value !== 'number' || !Number.isFinite(a.value) || a.value < 0 || a.value > 100) throw new RegistryError(400, 'maVolume: value must be a number from 0 to 100');
+        break;
       default:
     }
   }
@@ -476,26 +629,37 @@ export class Hub extends EventEmitter {
     for (const a of actions) this.#checkActionShape(a);
   }
 
-  /** Run-time check: shapes, unit/group existence, nested scenes (skipping any already on the stack). Returns the target plan. */
-  #validateActions(actions, stack = []) {
+  /** Who a step targets: unit/group fan-out targets, a unit for the Music Assistant steps (404 if unknown), else null. */
+  #planFor(a) {
+    if (['power', 'effect', 'relay', 'relaysAll', 'sleep'].includes(a.type)) return this.resolve(a.device, a.staggerMs);
+    if (a.type === 'maPlay' || a.type === 'maTransport' || a.type === 'maVolume') return this.#unitFor(a.device);
+    return null;
+  }
+
+  /**
+   * Run-time check: shapes, unit/group existence, nested scenes (skipping any already on the stack), and a total
+   * budget of Hub.MAX_SCENE_STEPS visited steps across all nesting. Returns the target plan.
+   */
+  #validateActions(actions, stack = [], budget = { steps: 0 }) {
     this.#checkActionList(actions);
     return actions.map((a) => {
-      if (['power', 'effect', 'relay', 'relaysAll', 'sleep'].includes(a.type)) return this.resolve(a.device, a.staggerMs);
+      if (++budget.steps > Hub.MAX_SCENE_STEPS) throw new RegistryError(400, `Scene expands to more than ${Hub.MAX_SCENE_STEPS} steps`);
+      const plan = this.#planFor(a);
       if (a.type === 'scene' && !stack.includes(a.id)) {
         const sc = this.store.data.scenes.find((x) => x.id === a.id);
         if (sc) {
           if (stack.length >= Hub.MAX_SCENE_DEPTH) throw new RegistryError(400, `Scenes are nested more than ${Hub.MAX_SCENE_DEPTH} deep`);
-          this.#validateActions(sc.actions, [...stack, a.id]);
+          this.#validateActions(sc.actions, [...stack, a.id], budget);
         }
       }
-      return null;
+      return plan;
     });
   }
 
   /** `stack` holds the ids of the scenes currently running in this call chain; a scene already on it is skipped. */
-  async runActions(actions = [], { stack = [] } = {}) {
-    // Validate everything first: nothing is sent when any step (or nested step) is bad.
-    const plan = this.#validateActions(actions, stack);
+  async runActions(actions = [], { stack = [], validated = false } = {}) {
+    // Validate everything first: nothing is sent when any step (or nested step) is bad. A nested run was validated with its parent.
+    const plan = validated ? actions.map((a) => this.#planFor(a)) : this.#validateActions(actions, stack);
     const fan = (targets, fn) => fanOut(targets, fn, { timers: this.fanoutTimers });
     for (const [i, a] of actions.entries()) {
       const targets = plan[i];
@@ -507,9 +671,19 @@ export class Hub extends EventEmitter {
           await fan(targets, async (u) => { for (const r of u.config.relays.filter((x) => x.enabled)) await u.setRelay(r.ch, a.on); });
           break;
         case 'sleep': await this.setSleepTimer(Number(a.minutes), { device: a.device, staggerMs: a.staggerMs }); break;
-        case 'volume': await this.player.setVolume(a.value).catch(() => {}); break;
-        case 'volumeRamp': this.player.rampVolume(Number(a.to), Number(a.minutes) * 60000); break;
+        case 'volume': await this.#activeStep((p) => p.setVolume(a.value)); break;
+        case 'volumeRamp': this.activePlayer.rampVolume(Number(a.to), Number(a.minutes) * 60000); break;
+        case 'maPlay':
+          await this.#maSoft(targets.id, () => this.maQueuePlay({ uri: a.uri, mode: a.enqueue === true ? 'add' : 'now', radio: a.radioMode === true, device: targets.id }));
+          break;
+        case 'maTransport': await this.#maSoft(targets.id, () => this.maTransport(a.action, { seconds: a.seconds, device: targets.id })); break;
+        case 'maVolume': await this.#maSoft(targets.id, () => this.maVolume(a.value, { device: targets.id })); break;
         case 'play':
+          if (this.effectiveSource(this.defaultUnit.id) === 'music-assistant') {
+            // A morning schedule must not silently flip a persistent setting: skip, unless the step says takeOver.
+            if (a.takeOver !== true) { this.activePlayer.setNote('Lumitunes playback skipped: the speaker is on Music Assistant'); break; }
+            await this.setSource(this.defaultUnit.id, 'lumitunes');
+          }
           if (a.source === 'url') await this.playUrl(a.url, a.title);
           else {
             if (a.source === 'library-shuffle') this.player.setMode('shuffle');
@@ -517,11 +691,11 @@ export class Hub extends EventEmitter {
             if (items.length) await this.player.setQueue(items, { startIndex: a.source === 'library-shuffle' ? -1 : 0 });
           }
           break;
-        case 'pause': await this.player.pause().catch(() => {}); break;
-        case 'stop': await this.player.stop().catch(() => {}); break;
+        case 'pause': await this.#activeStep((p) => p.pause()); break;
+        case 'stop': await this.#activeStep((p) => p.stop()); break;
         case 'scene': {
           const sc = this.store.data.scenes.find((x) => x.id === a.id);
-          if (sc && !stack.includes(a.id)) await this.runActions(sc.actions, { stack: [...stack, a.id] });
+          if (sc && !stack.includes(a.id)) await this.runActions(sc.actions, { stack: [...stack, a.id], validated: true });
           break;
         }
         case 'wait': await new Promise((r) => setTimeout(r, Number(a.seconds) * 1000)); break;
@@ -545,7 +719,7 @@ export class Hub extends EventEmitter {
       if (this.firedKeys.has(key)) continue;
       this.firedKeys.add(key);
       if (this.firedKeys.size > 500) this.firedKeys = new Set([...this.firedKeys].slice(-100));
-      this.runActions(s.actions).catch((e) => { this.player.lastError = `Schedule "${s.name}": ${e.message}`; this.changed(); });
+      this.runActions(s.actions).catch((e) => { this.activePlayer.lastError = `Schedule "${s.name}": ${e.message}`; this.changed(); });
       if (s.once) { s.enabled = false; this.store.save(); }
     }
   }
@@ -578,6 +752,7 @@ export class Hub extends EventEmitter {
     this.fanoutTimers.clear();
     this.clearSleepTimer();
     this.player.dispose();
+    this.ma.dispose();
     for (const u of this.units.values()) u.dispose();
     this.ma.stop().catch(() => {});
   }

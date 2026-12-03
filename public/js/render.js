@@ -1,5 +1,5 @@
 // View, sheet, action and form registries plus the render pipeline. Never imports a view.
-import { $, esc, S, ui, route, player, livePos, pct } from './core.js';
+import { $, esc, S, ui, route, player, livePos, pct, safeArt } from './core.js';
 import { icon } from './icons.js';
 import { multi, ensureTarget, targetName, themeColors } from './target.js';
 
@@ -101,7 +101,7 @@ export function renderMini() {
   const m = $('#mini');
   m.hidden = !show;
   if (!show) return;
-  m.innerHTML = `<div class="thumb">${p.current.art ? `<img src="${esc(p.current.art)}" alt="">` : ''}</div>
+  m.innerHTML = `<div class="thumb">${safeArt(p.current.art) ? `<img src="${esc(safeArt(p.current.art))}" alt="">` : ''}</div>
     <a class="grow" href="#music" style="color:inherit;text-decoration:none"><div class="ellipsis" style="font-weight:700">${esc(p.current.title)}</div><div class="ellipsis muted small">${esc(p.output?.name || '')}</div></a>
     <button class="icon-btn" data-act="toggle" aria-label="${p.status === 'playing' ? 'Pause' : 'Play'}">${icon(p.status === 'playing' ? 'pause' : 'play')}</button>
     <button class="icon-btn" data-act="next" aria-label="Next">${icon('next')}</button>
@@ -130,8 +130,58 @@ function renderBrand() {
   }
 }
 
+// True while the user is working in a field inside the view: a /ws refresh must not rebuild it under them.
+// That includes an open Music Assistant player picker (data-ma-map): rebuilding it closes the list mid-choice (S03 carry-over).
+// Pure: takes the focused element and the view element, touches no global.
+export function shouldDeferRender(activeEl, viewEl) {
+  if (!activeEl || !viewEl || typeof viewEl.contains !== 'function' || !viewEl.contains(activeEl)) return false;
+  if (!/^(INPUT|SELECT|TEXTAREA)$/.test(String(activeEl.tagName ?? '').toUpperCase())) return false;
+  return activeEl.type !== 'range';
+}
+// The deferred refresh is applied when the field loses focus or its value is chosen.
+const deferred = new WeakSet();
+function deferUntilBlur(el) {
+  if (deferred.has(el)) return;
+  deferred.add(el);
+  const done = () => { deferred.delete(el); el.removeEventListener('blur', done); el.removeEventListener('change', done); setTimeout(render, 0); };
+  el.addEventListener('blur', done);
+  el.addEventListener('change', done);
+}
+
+// Cover art that fails to load is swapped for the same icon placeholder used when there is no art.
+export function artFallback(img) {
+  if (!img || img.tagName !== 'IMG' || !img.closest?.('.thumb, .art')) return false;
+  img.insertAdjacentHTML('afterend', icon('music'));
+  img.remove();
+  return true;
+}
+// Arrow-key roving focus for [data-rove] groups (the Music Assistant source toggle and tabs). Returns the element to activate, or null.
+export function roveTarget(group, current, key) {
+  const items = [...group.querySelectorAll('button:not([disabled])')];
+  const i = items.indexOf(current);
+  if (i < 0) return null;
+  const n = items.length;
+  const j = { ArrowRight: (i + 1) % n, ArrowDown: (i + 1) % n, ArrowLeft: (i - 1 + n) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[key];
+  return j === undefined ? null : items[j];
+}
+let bound = false;
+function bindOnce() {
+  if (bound) return;
+  bound = true;
+  document.addEventListener('error', (ev) => artFallback(ev.target), true);
+  document.addEventListener('keydown', (ev) => {
+    const group = ev.target.closest?.('[data-rove]');
+    const next = group && roveTarget(group, ev.target, ev.key);
+    if (!next) return;
+    ev.preventDefault();
+    next.focus();
+    next.click(); // radios and tabs activate on arrow, so what has focus is what is selected
+  });
+}
+
 export function render() {
   if (!S) return;
+  bindOnce();
   ensureTarget();
   applyTheme();
   renderBrand();
@@ -140,9 +190,9 @@ export function render() {
   renderMini();
   // Don't rebuild the view under the user's fingers or while they're typing.
   const a = document.activeElement;
-  // The Music Assistant player picker is not typing: it applies on change, so a /ws refresh may rebuild it.
-  const typing = a && $('#view').contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== 'range' && !a.dataset.maMap;
+  const typing = shouldDeferRender(a, $('#view'));
   const held = holds.some((fn) => fn());
+  if (typing && a.dataset?.maMap) deferUntilBlur(a);
   if (!ui.interacting && !typing && !held) renderView();
   if (ui.sheet && ['timer', 'output', 'switcher'].includes(ui.sheet.type)) renderSheet();
   for (const fn of lives) fn();

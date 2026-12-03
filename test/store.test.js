@@ -527,12 +527,13 @@ test('CLI: a corrupt data file exits 1 with the message on stderr and leaves the
 
 // ---------------------------------------------------------------------------------------------
 // S03 A12: the additive `ma` key (no schema bump), refusal of a non-object `ma`, file mode 0600.
-const MA_DEFAULTS = { enabled: false, url: '', token: '', players: [] };
+const MA_DEFAULTS = { enabled: false, url: '', token: '', players: [], sources: {} }; // S04 adds `sources`
 
 test('S03 maDefaults() exports the documented defaults and defaults() carries them', () => {
   assert.equal(typeof S.maDefaults, 'function', 'maDefaults is not exported');
   assert.deepEqual(S.maDefaults(), MA_DEFAULTS);
   assert.notEqual(S.maDefaults().players, S.maDefaults().players, 'fresh array per call');
+  assert.notEqual(S.maDefaults().sources, S.maDefaults().sources, 'fresh object per call (S04)');
   assert.deepEqual(S.defaults().ma, MA_DEFAULTS);
 });
 
@@ -589,4 +590,74 @@ test('S03 a fresh data dir creates lumitunes.json with mode 0600', () => {
   const store = new Store(dir);
   store.flush();
   assert.equal(fs.statSync(path.join(dir, 'lumitunes.json')).mode & 0o777, 0o600);
+});
+
+// ---------------------------------------------------------------------------------------------
+// S04 A8: `ma.sources` = { [deviceId]: 'lumitunes' | 'music-assistant' }, additive (no schema bump), sanitised on load.
+const V2_TWO_UNITS = () => ({ ...V2_BASE(), devices: [{ id: 'main', host: '10.0.0.5' }, { id: 'roof', host: '10.0.0.6' }] });
+
+test('S04 a v2 file without `ma.sources` (S03 file) loads with {}, stays v2, makes no backup, and flushes byte-stable', () => {
+  const dir = dirWith('lumitunes.json', JSON.stringify({ ...V2_BASE(), ma: { enabled: true, url: 'ws://h:8095/ws', token: 't', players: [] } }));
+  const store = new Store(dir);
+  assert.deepEqual(store.data.ma.sources, {});
+  assert.equal(store.data.schemaVersion, 2, 'no schema bump');
+  assert.equal(S.CURRENT_SCHEMA_VERSION, 2);
+  assert.equal(store.migratedFrom, null);
+  store.flush();
+  assert.deepEqual(listDir(dir), ['lumitunes.json'], 'no .bak: sources is additive, not a migration');
+  const first = fs.readFileSync(path.join(dir, 'lumitunes.json'));
+  assert.deepEqual(JSON.parse(first.toString('utf8')).ma.sources, {});
+  const again = new Store(dir);
+  assert.deepEqual(again.data, store.data);
+  again.flush();
+  assert.ok(fs.readFileSync(path.join(dir, 'lumitunes.json')).equals(first), 'byte-stable');
+});
+
+test('S04 valid `ma.sources` entries load and round-trip', () => {
+  const sources = { main: 'music-assistant', roof: 'lumitunes' };
+  const dir = dirWith('lumitunes.json', JSON.stringify({ ...V2_TWO_UNITS(), ma: { enabled: true, sources } }));
+  const store = new Store(dir);
+  assert.deepEqual(store.data.ma.sources, sources);
+  store.flush();
+  assert.deepEqual(new Store(dir).data.ma.sources, sources);
+});
+
+test('S04 `ma.sources` junk is dropped entry by entry, never refused: unknown unit, bad value, odd types, prototype keys', () => {
+  const sources = {
+    main: 'music-assistant', roof: 'spotify', ghost: 'music-assistant', '': 'music-assistant', constructor: 'music-assistant',
+    toString: 'music-assistant', 'Main': 'music-assistant', 'main ': 'music-assistant',
+  };
+  // JSON.parse makes "__proto__" an own property (an object literal would not), so splice it into the text.
+  const text = JSON.stringify({ ...V2_TWO_UNITS(), ma: { sources } }).replace('"sources":{', '"sources":{"__proto__":"music-assistant",');
+  assert.ok(text.includes('"__proto__"'));
+  const dir = dirWith('lumitunes.json', text);
+  const store = new Store(dir);
+  assert.deepEqual(store.data.ma.sources, { main: 'music-assistant' }, 'only a known unit with an enum value survives');
+  assert.equal(Object.getPrototypeOf(store.data.ma.sources), Object.prototype, 'no prototype swap');
+  assert.equal({}.polluted, undefined);
+  for (const v of [5, null, true, {}, [], ['lumitunes'], 'Lumitunes', 'MUSIC-ASSISTANT', ' lumitunes']) {
+    const d = dirWith('lumitunes.json', JSON.stringify({ ...V2_TWO_UNITS(), ma: { sources: { main: v, roof: 'lumitunes' } } }));
+    assert.deepEqual(new Store(d).data.ma.sources, { roof: 'lumitunes' }, `value ${JSON.stringify(v)} dropped`);
+  }
+});
+
+for (const [label, sources] of [['a string', 'x'], ['a number', 7], ['an array', ['main']], ['null', null], ['true', true]]) {
+  test(`S04 \`ma.sources\` that is ${label} becomes {} and the file still loads`, () => {
+    const dir = dirWith('lumitunes.json', JSON.stringify({ ...V2_BASE(), ma: { enabled: true, sources } }));
+    const store = new Store(dir);
+    assert.deepEqual(store.data.ma.sources, {});
+    assert.equal(store.data.ma.enabled, true, 'the rest of ma is kept');
+  });
+}
+
+test('S04 sources for a unit that no longer exists are dropped on load (devices decide)', () => {
+  const dir = dirWith('lumitunes.json', JSON.stringify({ ...V2_BASE(), ma: { sources: { main: 'music-assistant', roof: 'music-assistant' } } }));
+  assert.deepEqual(new Store(dir).data.ma.sources, { main: 'music-assistant' });
+});
+
+test('S04 a v0.1 file migrates and its `ma` (absent) gives sources {}', () => {
+  const dir = dirWith('lumitunes.json', JSON.stringify({ device: { host: '10.0.0.5' } }));
+  const store = new Store(dir);
+  assert.equal(store.data.schemaVersion, 2);
+  assert.deepEqual(store.data.ma.sources, {});
 });

@@ -1,28 +1,33 @@
 // Music view: now playing, library, sources, radio, queue, output sheet.
-import { $, esc, fmt, S, ui, api, post, toast, route, player, livePos, pct, modeIcon, modeNext, modeLabel, thumb } from '../core.js';
+import { $, esc, fmt, S, ui, api, post, toast, route, player, livePos, pct, modeIcon, modeNext, modeLabel, thumb, safeArt, maActive } from '../core.js';
 import { icon } from '../icons.js';
+import { sourceToggle, maTabsHtml, maDown, maBlocker, providerName as provName, handleInput as maInput } from './ma-music.js';
 import { registerView, registerSheet, registerActions, registerForm, actions, renderView, closeSheet } from '../render.js';
 
 function nowPlaying() {
   const p = player();
   const c = p.current;
   const pos = livePos();
-  return `<div class="sticky">
-    <div class="art">${c?.art ? `<img src="${esc(c.art)}" alt="">` : icon('music')}</div>
+  const ma = maActive();
+  const down = ma && maDown();
+  const dis = down ? ' disabled' : '';
+  return `<div class="sticky">${sourceToggle()}
+    <div class="art">${safeArt(c?.art) ? `<img src="${esc(safeArt(c.art))}" alt="">` : icon('music')}</div>
     <div class="np-title ellipsis">${esc(c?.title || 'Nothing playing')}</div>
-    <div class="np-artist ellipsis">${esc(c ? [c.artist, c.album].filter(Boolean).join(' — ') : 'Pick something from your library')}</div>
-    <input type="range" min="0" max="${Math.max(1, p.duration)}" value="${Math.floor(pos)}" step="1" data-live="seek" aria-label="Seek" style="--p:${pct(pos, p.duration)}%;margin-top:14px" ${p.duration ? '' : 'disabled'}>
+    <div class="np-artist ellipsis">${esc(c ? [c.artist, c.album].filter(Boolean).join(' — ') : down ? maBlocker() : ma ? 'Search Music Assistant to play something' : 'Pick something from your library')}${ma && p.provider ? ` <span class="badge prov-badge">${esc(provName(p.provider))}</span>` : ''}</div>
+    <input type="range" min="0" max="${Math.max(1, p.duration)}" value="${Math.floor(pos)}" step="1" data-live="seek" aria-label="Seek" style="--p:${pct(pos, p.duration)}%;margin-top:14px" ${p.duration && !down ? '' : 'disabled'}>
     <div class="times"><span data-live="pos">${fmt(pos)}</span><span>${p.duration ? fmt(p.duration) : (c ? 'Live' : '')}</span></div>
     <div class="transport">
-      <button class="icon-btn ${p.mode !== 'once' ? 'on' : ''}" data-act="mode" aria-label="${modeLabel[p.mode]}" title="${modeLabel[p.mode]}">${icon(modeIcon[p.mode])}</button>
-      <button class="icon-btn" data-act="prev" aria-label="Previous">${icon('prev')}</button>
-      <button class="icon-btn big" data-act="toggle" aria-label="${p.status === 'playing' ? 'Pause' : 'Play'}">${icon(p.status === 'playing' ? 'pause' : 'play')}</button>
-      <button class="icon-btn" data-act="next" aria-label="Next">${icon('next')}</button>
+      <button class="icon-btn ${p.mode !== 'once' ? 'on' : ''}" data-act="mode"${dis} aria-label="${modeLabel[p.mode]}" title="${modeLabel[p.mode]}">${icon(modeIcon[p.mode])}</button>
+      <button class="icon-btn" data-act="prev"${dis} aria-label="Previous">${icon('prev')}</button>
+      <button class="icon-btn big" data-act="toggle"${dis} aria-label="${p.status === 'playing' ? 'Pause' : 'Play'}">${icon(p.status === 'playing' ? 'pause' : 'play')}</button>
+      <button class="icon-btn" data-act="next"${dis} aria-label="Next">${icon('next')}</button>
       <button class="icon-btn" data-act="sheet" data-sheet="timer" aria-label="Sleep timer">${icon('moon')}</button>
     </div>
-    <div class="vol">${icon('vol0')}<input type="range" min="0" max="100" value="${p.volume}" data-live="volume" aria-label="Volume" style="--p:${p.volume}%">${icon('vol')}</div>
-    <button class="btn block" style="margin-top:14px" data-act="sheet" data-sheet="output">${icon('speaker')} ${esc(p.output?.name || 'Choose speaker')}</button>
-    ${p.lastError ? `<p class="note" style="color:var(--danger)">${esc(p.lastError)}</p>` : ''}
+    <div class="vol">${icon('vol0')}<input type="range" min="0" max="100" value="${p.volume}" data-live="volume"${dis} aria-label="Volume" style="--p:${p.volume}%">${icon('vol')}</div>
+    ${ma ? `<div class="speaker-static" data-ma="speaker">${icon('speaker')} <span class="ellipsis">${esc(`Music Assistant - ${p.output?.name || 'player'}`)}</span></div>`
+      : `<button class="btn block" style="margin-top:14px" data-act="sheet" data-sheet="output">${icon('speaker')} ${esc(p.output?.name || 'Choose speaker')}</button>`}
+    ${p.lastError && !down ? `<p class="note" style="color:var(--danger)">${esc(p.lastError)}</p>` : ''}
   </div>`;
 }
 
@@ -76,6 +81,7 @@ function tabQueue() {
 }
 
 function viewMusic() {
+  if (maActive()) return `<div class="two-col">${nowPlaying()}<div>${maTabsHtml()}</div></div>`;
   const tabs = [['library', 'Library'], ['sources', 'Sources'], ['radio', 'Radio'], ['queue', 'Queue']];
   const body = { library: tabLibrary, sources: tabSources, radio: tabRadio, queue: tabQueue }[ui.tab]();
   return `<div class="two-col">${nowPlaying()}
@@ -84,6 +90,10 @@ function viewMusic() {
 
 function sheetOutput() {
   const p = player();
+  if (maActive()) {
+    return `<h3>Play on</h3><p class="muted">This speaker is playing through Music Assistant (${esc(p.output?.name || 'player')}). Use Lumitunes to pick a different speaker.</p>
+      <button class="btn block" data-act="maSource" data-source="lumitunes">Use Lumitunes instead</button>`;
+  }
   return `<h3>Play on</h3>
     ${S.outputs.map((o) => `<button class="option ${p.output?.id === o.id ? 'selected' : ''}" data-act="selectOutput" data-id="${esc(o.id)}">${icon(o.kind === 'pcm' ? 'radio' : 'speaker')}<span class="grow"><div style="font-weight:600">${esc(o.name)}</div><div class="muted small">${o.kind === 'pcm' ? 'Raw audio stream to the LiteTunes (TCP 48898)' : esc([o.manufacturer, o.model].filter(Boolean).join(' ') || 'DLNA renderer')}</div></span></button>`).join('')}
     <button class="btn block" style="margin:10px 0" data-act="discover" ${S.discovering ? 'disabled' : ''}>${icon('refresh')} ${S.discovering ? 'Searching…' : 'Search again'}</button>
@@ -97,6 +107,7 @@ export async function loadLibrary() {
 
 // Delegated input/change handlers, called from app.js.
 export function handleInput(el) {
+  if (maInput(el)) return;
   if (el.dataset.live === 'seek') { const t = $('[data-live="pos"]'); if (t) t.textContent = fmt(el.value); }
   if (el.dataset.live === 'libsearch') { ui.libQuery = el.value; clearTimeout(ui.searchT); ui.searchT = setTimeout(async () => { ui.library = await api('GET', `/api/library?q=${encodeURIComponent(ui.libQuery)}`); const list = $('#view'); const pos = el.selectionStart; renderView(); const s = $('[data-live="libsearch"]', list); s?.focus(); s?.setSelectionRange(pos, pos); }, 200); }
 }

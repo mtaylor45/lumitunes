@@ -26,7 +26,19 @@ export const deviceDefaults = (id) => ({
   relays: Array.from({ length: 6 }, (_, i) => ({ ch: i + 1, name: `Socket ${i + 1}`, enabled: i < 2 })),
 });
 
-export const maDefaults = () => ({ enabled: false, url: '', token: '', players: [] });
+export const maDefaults = () => ({ enabled: false, url: '', token: '', players: [], sources: {} });
+
+const SOURCES = new Set(['lumitunes', 'music-assistant']);
+/** Keep only own entries for a known unit id with an enum value; anything else (junk, prototype keys) is dropped. */
+function cleanSources(raw, devices) {
+  const out = {};
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  const ids = new Set(devices.map((u) => u.id));
+  for (const k of Object.keys(raw)) {
+    if (ids.has(k) && SOURCES.has(raw[k])) Object.defineProperty(out, k, { value: raw[k], enumerable: true, writable: true, configurable: true });
+  }
+  return out;
+}
 
 export const defaults = () => ({
   defaultDevice: 'main',
@@ -172,7 +184,7 @@ function withDefaults(saved) {
     devices,
     groups: Array.isArray(saved.groups) ? saved.groups : [],
     output: { ...d.output, ...saved.output },
-    ma: { ...maDefaults(), ...saved.ma, players: Array.isArray(saved.ma?.players) ? saved.ma.players : [] },
+    ma: { ...maDefaults(), ...saved.ma, players: Array.isArray(saved.ma?.players) ? saved.ma.players : [], sources: cleanSources(saved.ma?.sources, devices) },
     schemaVersion: CURRENT_SCHEMA_VERSION, // eslint-disable-line no-dupe-keys
   };
 }

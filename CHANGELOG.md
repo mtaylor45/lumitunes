@@ -28,7 +28,7 @@ All notable changes to this project are documented here. The format follows
   and `/api/state` routes are unchanged and act on the default unit.
 - Music Assistant connection. Lumitunes connects to a Music Assistant server over
   WebSocket, with token auth, a version check, automatic reconnection with backoff, and a
-  connection test. No playback yet.
+  connection test.
 - Settings > Music Assistant card: URL, token, status, Test connection, and a mapping row that
   links each LiteTunes unit to an MA player (found by DLNA UDN, then by IP, or chosen by hand).
 - `GET /api/ma/status`, `PUT /api/ma/settings`, `POST /api/ma/test`, `POST /api/ma/reconnect`
@@ -39,9 +39,34 @@ All notable changes to this project are documented here. The format follows
   Assistant on port 8095 for trying the connection without a real server.
 - A commented `music-assistant` example in `docker-compose.yml` (optional, host networking).
 - A "Music Assistant (optional)" setup section in the README.
+- Playback through Music Assistant. A `MaPlayer` per linked unit sends play, pause, stop, next,
+  previous, seek, volume, play-index and remove commands to MA, and shows MA's state. Lumitunes
+  never sets device state from its own commands; it changes only from MA events.
+- Per-speaker source (**Lumitunes** or **Music Assistant**), with an ownership guarantee: while a
+  speaker is on MA, Lumitunes sends it no renderer commands. Switching stops the other side first.
+- Music Assistant search, library, browse, queue, transport, volume and source routes:
+  `GET /api/ma/providers`, `GET /api/ma/search`, `GET /api/ma/library/:kind`, `GET /api/ma/browse`,
+  `GET /api/ma/queue`, `POST /api/ma/queue/play`, `POST /api/ma/transport`, `POST /api/ma/volume`
+  and `PUT /api/ma/source/:deviceId`.
+- Scene and schedule steps `maPlay`, `maTransport` and `maVolume` (Play on Music Assistant, MA
+  transport and MA volume).
+- A Music tab mode for Music Assistant: search with provider badges, library chips, the queue, and
+  an action sheet (play now, play next, add to queue, start radio). The Lumitunes source tabs are
+  hidden in this mode.
+- Music Assistant mock scenarios for the `ma-mock` demo service: `MA_MOCK_SCENARIO=default|none|no-match|old`.
+- README sections on each music provider (Spotify Premium, Apple Music beta, Pandora unverified,
+  free and self-hosted options), the source toggle, and a note on public-performance licensing.
 
 ### Changed
 
+- `/api/player/*` acts on the speaker's active source. With Music Assistant on a speaker, transport,
+  volume and mode go to MA; queue-building routes return 409.
+- Lumitunes playback routes return `409 MA_SOURCE_ACTIVE` while Music Assistant owns the speaker.
+- Scene and schedule validation is bounded at 1000 total steps, counting nested steps. Larger
+  scenes return 400.
+- A library `play` step is skipped while Music Assistant owns the speaker, unless the step sets
+  `takeOver: true`.
+- A `maPlay` step that reaches Music Assistant switches the speaker to Music Assistant.
 - Changing the Music Assistant address without entering a token clears the saved token, and Test connection only uses the saved token for the saved address, so the token is never sent to another host.
 - API error bodies now include a machine-readable `code` next to `error`; status codes are unchanged.
 - Editing a scene or schedule re-validates the whole record, so a v0.1 record with an invalid action must be fixed before it can be saved; `publicBaseUrl` must be a string.
@@ -61,6 +86,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Handing the speaker to Music Assistant while a Lumitunes track is starting can no longer let that track's commands reach the speaker afterwards.
+- Switching a speaker back to Lumitunes stops any volume fade still running on Music Assistant.
+
+- Pending Music Assistant requests are rejected when the connection drops or a send fails, so
+  they no longer hang until their timeout.
+- Restarting the Music Assistant client is serialised. Two quick settings saves leave one
+  client and one socket.
+- The open player picker is no longer rebuilt by live updates, so a selection you are making
+  is kept.
+- Frontend test results are no longer dropped under load.
 - An ffmpeg failure in the experimental direct-stream output no longer crashes the server.
 - A scene that runs itself, directly or through another scene (A→B→A), no longer recurses
   forever. Each run tracks the scenes it is already running, so a scene is skipped when it is

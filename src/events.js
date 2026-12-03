@@ -15,14 +15,15 @@ export const EVENTS = Object.freeze({
 /**
  * The current queue item changed (compared by object identity). Not fired for stop, pause,
  * setMode, volume changes, or a repeat-one replay of the same item: use `status`/position for restarts.
- * @typedef {{at:number, track:QueueItem|null, previous:QueueItem|null, index:number, status:string}} TrackChanged
+ * `source` ('lumitunes'|'music-assistant') and `deviceId` (the unit) are optional and always set by the Hub (S04).
+ * @typedef {{at:number, track:QueueItem|null, previous:QueueItem|null, index:number, status:string, source?:'lumitunes'|'music-assistant', deviceId?:string}} TrackChanged
  */
 
 /** (S08 emits) @typedef {{at:number, showId:string, cueIndex:number, cueAt:number, actions:object[], driftMs:number}} CueFired */
 
 /** (S11 emits) @typedef {{at:number, id:string, source:'webhook'|'mqtt'|'ha'|'manual', payload?:object}} Trigger */
 
-/** deviceId is always present (the default device's id for pcm errors). @typedef {{at:number, source:'udp'|'pcm', message:string, code?:string|number, command?:string, deviceId:string}} DeviceError */
+/** deviceId is always present (the default device's id for pcm errors). @typedef {{at:number, source:'udp'|'pcm'|'ma', message:string, code?:string|number, command?:string, deviceId:string}} DeviceError */
 
 /** state = Hub#state(), unchanged shape. @typedef {{at:number, state:object}} StateChanged */
 

@@ -13,7 +13,9 @@
 //   <outDir>/snapshot.json   normalised innerHTML of #nav .topbar #view #mini #sheet per state
 //   <outDir>/<viewport>/<state>.png
 // Compare mode allows exactly two differences, both in Settings: the "Add another LiteTunes" button (design S02 section 5)
-// and the Music Assistant card, the element carrying data-card="ma" (design S03 section 7).
+// and the Music Assistant card, the element carrying data-card="ma" (design S03 section 7). S04 adds a guard: the
+// Music tab (and everything else) must carry no Music Assistant markup (data-ma, maSource/maTab actions, masearch, provider badges)
+// while Music Assistant is off; the Settings card is the only exception (it has data-card, not data-ma).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -199,6 +201,8 @@ export function compareSnapshots(A, B) {
       if (!sa[id] || !sb[id]) { problems.push(`${vp}/${id}: state missing in one snapshot`); continue; }
       for (const region of Object.keys(REGIONS)) {
         const ra = sa[id][region]; const rb = sb[id][region];
+        // S04: this run has Music Assistant off, so no Music Assistant markup (source toggle, MA tabs, provider badges) may appear anywhere.
+        if (rb && /data-ma="|data-act="ma(?:Source|Tab|Kind|Item|Play)"|data-live="masearch"|prov-badge/.test((rb.lines ?? rb.html).join(''))) problems.push(`${vp}/${id}/${region}: Music Assistant markup with Music Assistant off`);
         if (JSON.stringify(ra) === JSON.stringify(rb)) continue;
         if (!ra || !rb) { problems.push(`${vp}/${id}/${region}: present in only one`); continue; }
         let lb = rb.lines ?? rb.html;

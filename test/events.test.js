@@ -587,3 +587,50 @@ test('compatibility getters map to the default unit (S02)', async (t) => {
     assert.strictEqual(hub.light, hub.units.get('roof').light);
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// S04: track-changed gains optional `source` and `deviceId`; the Lumitunes Player's events carry source 'lumitunes'
+// and the default unit's id when they reach the bus. (Music Assistant's TRACK_CHANGED is covered in test/ma-playback.test.js.)
+test('S04 Hub forwards Player track-changed with source "lumitunes" and the default unit id (existing fields unchanged)', async (t) => {
+  for (const [hub, deviceId] of [[makeHub(), 'main'], [makeHub2('roof'), 'roof']]) {
+    t.after(() => hub.dispose());
+    const got = collect(hub, NAMES.TRACK_CHANGED);
+    hub.player.setQueue([item('a'), item('b')], { play: false });
+    assert.equal(got.length, 1);
+    for (const k of ['at', 'track', 'previous', 'index', 'status']) assert.ok(k in got[0], `existing field ${k}`);
+    assert.equal(got[0].track.id, 'a');
+    assert.equal(got[0].previous, null);
+    assert.equal(got[0].index, 0);
+    assert.equal(got[0].source, 'lumitunes');
+    assert.equal(got[0].deviceId, deviceId);
+    hub.player.removeAt(0);
+    assert.equal(got.length, 2);
+    assert.equal(got[1].track.id, 'b');
+    assert.equal(got[1].previous.id, 'a');
+    assert.equal(got[1].source, 'lumitunes');
+    assert.equal(got[1].deviceId, deviceId);
+  }
+});
+
+test('S04 state: a Hub with no Music Assistant reports source "lumitunes" everywhere and no providers', (t) => {
+  const hub = makeHub2();
+  t.after(() => hub.dispose());
+  const s = hub.state();
+  assert.equal(s.player.source, 'lumitunes');
+  assert.equal(s.player.provider, null);
+  assert.deepEqual(s.devices.map((d) => [d.id, d.source]), [['main', 'lumitunes'], ['roof', 'lumitunes']]);
+  assert.deepEqual(s.ma.providers, []);
+  assert.ok(s.ma.mapping.every((m) => m.source === 'lumitunes'));
+  assert.equal(hub.activePlayer, hub.player, 'default: the Lumitunes Player is the active player');
+  assert.equal(hub.playerFor('roof'), hub.player);
+  assert.throws(() => hub.playerFor('nope'), (e) => e.status === 404);
+});
+
+test('S04 Player.snapshot() keeps the v0.1 keys in order and appends source and provider', () => {
+  const p = new Player({ resolveTrack: (x) => x, pcm: null });
+  try {
+    const keys = Object.keys(p.snapshot());
+    assert.deepEqual(keys.slice(0, 10), ['output', 'queue', 'index', 'status', 'position', 'duration', 'volume', 'mode', 'lastError', 'current']);
+    assert.deepEqual(keys.slice(10).sort(), ['provider', 'source']);
+  } finally { p.dispose(); }
+});

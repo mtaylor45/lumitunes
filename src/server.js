@@ -6,6 +6,7 @@ import { WebSocketServer } from 'ws';
 import { Store, StoreError, CURRENT_SCHEMA_VERSION } from './store.js';
 import { Library } from './media/library.js';
 import { Hub } from './hub.js';
+import * as music from './ma/music.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const STATIC_TYPES = {
@@ -44,7 +45,7 @@ function serveStatic(req, res, pathname) {
 }
 
 export function buildRoutes(hub) {
-  const { player, store, library } = hub;
+  const { store, library } = hub;
   const crud = (kind) => ({
     [`GET /api/${kind}`]: () => store.data[kind],
     [`POST /api/${kind}`]: (_, b) => hub.upsert(kind, b),
@@ -114,6 +115,20 @@ export function buildRoutes(hub) {
     'POST /api/ma/test': (_, b) => hub.ma.test(b),
     'POST /api/ma/reconnect': () => hub.ma.reconnect(),
     'PUT /api/ma/mapping/:deviceId': (p, b) => hub.ma.setMapping(p.deviceId, b?.playerId),
+    'GET /api/ma/providers': () => music.providers(hub.ma),
+    'GET /api/ma/search': (_, __, q) => music.search(hub.ma, q),
+    'GET /api/ma/library/:kind': (p, _, q) => music.library(hub.ma, p.kind, q),
+    'GET /api/ma/browse': (_, __, q) => music.browse(hub.ma, q),
+    'GET /api/ma/queue': (_, __, q) => {
+      const id = hub.unit(q.get('device') ?? hub.defaultUnit.id).id;
+      if (hub.effectiveSource(id) !== 'music-assistant') throw new music.MusicError(409, 'The speaker is not on Music Assistant', 'MA_NOT_ACTIVE');
+      const { queue, index } = hub.playerFor(id).snapshot();
+      return { items: queue, index };
+    },
+    'POST /api/ma/queue/play': (_, b) => hub.maQueuePlay(music.queuePlayArgs(b)),
+    'POST /api/ma/transport': (_, b) => { const a = music.transportArgs(b); return hub.maTransport(a.action, { seconds: a.seconds, device: a.device }); },
+    'POST /api/ma/volume': (_, b) => { const a = music.volumeArgs(b); return hub.maVolume(a.volume, { device: a.device }); },
+    'PUT /api/ma/source/:deviceId': (p, b) => hub.setSource(p.deviceId, b?.source),
 
     // Music
     'POST /api/outputs/discover': () => { hub.refreshDevices().catch(() => {}); },
@@ -126,20 +141,20 @@ export function buildRoutes(hub) {
       let items = b.items;
       if (b.library) items = hub.libraryItems(b.ids ? b.ids.map((id) => library.get(id)).filter(Boolean) : library.list(b.q || ''));
       if (!Array.isArray(items)) throw new HttpError(400, 'items required');
-      if (b.append) return player.enqueue(items);
-      return player.setQueue(items, { startIndex: b.startIndex ?? 0, play: b.play !== false });
+      if (b.append) return hub.activePlayer.enqueue(items);
+      return hub.activePlayer.setQueue(items, { startIndex: b.startIndex ?? 0, play: b.play !== false });
     },
-    'DELETE /api/player/queue/:i': (p) => player.removeAt(Number(p.i)),
+    'DELETE /api/player/queue/:i': (p) => hub.activePlayer.removeAt(Number(p.i)),
     'POST /api/player/url': (_, b) => hub.playUrl(String(b.url), b.title),
-    'POST /api/player/play': (_, b) => (b.index !== undefined ? player.playIndex(Number(b.index)) : player.play()),
-    'POST /api/player/pause': () => player.pause(),
-    'POST /api/player/toggle': () => player.toggle(),
-    'POST /api/player/stop': () => player.stop(),
-    'POST /api/player/next': () => player.next(),
-    'POST /api/player/prev': () => player.prev(),
-    'POST /api/player/seek': (_, b) => player.seek(b.seconds),
-    'POST /api/player/volume': (_, b) => player.setVolume(b.volume),
-    'POST /api/player/mode': (_, b) => player.setMode(b.mode),
+    'POST /api/player/play': (_, b) => (b.index !== undefined ? hub.activePlayer.playIndex(Number(b.index)) : hub.activePlayer.play()),
+    'POST /api/player/pause': () => hub.activePlayer.pause(),
+    'POST /api/player/toggle': () => hub.activePlayer.toggle(),
+    'POST /api/player/stop': () => hub.activePlayer.stop(),
+    'POST /api/player/next': () => hub.activePlayer.next(),
+    'POST /api/player/prev': () => hub.activePlayer.prev(),
+    'POST /api/player/seek': (_, b) => hub.activePlayer.seek(b.seconds),
+    'POST /api/player/volume': (_, b) => hub.activePlayer.setVolume(b.volume),
+    'POST /api/player/mode': (_, b) => hub.activePlayer.setMode(b.mode),
 
     // Scenes, schedules, radio
     ...crud('scenes'),

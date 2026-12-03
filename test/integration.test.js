@@ -115,7 +115,8 @@ test('end to end against the simulator', async (t) => {
     assert.ok(await until(() => sim.device.pcmBytes > 10000), 'PCM bytes arrived');
     assert.deepEqual(sim.device.commands.slice(0, 2), ['SOUND LRCLK 8000', 'SOUND START']);
     await api('POST', '/api/player/stop');
-    assert.equal(sim.device.commands.at(-1), 'SOUND STOP');
+    // UDP delivery to the simulator and the HTTP reply race on the same event loop: wait for the datagram, same final condition.
+    assert.ok(await until(() => sim.device.commands.at(-1) === 'SOUND STOP', 2000), `last command was ${sim.device.commands.at(-1)}`);
   });
 
   await t.test('scenes run multi-step actions', async () => {
@@ -291,4 +292,40 @@ test('createServer rejects with StoreError for a corrupt data dir and leaves the
   assert.ok(outcome.error.message.includes(file));
   assert.equal(fs.readFileSync(file, 'utf8'), '{"device": {"host"');
   assert.deepEqual(fs.readdirSync(dataDir), ['lumitunes.json']);
+});
+
+// ---------------------------------------------------------------------------------------------
+// S04: the pinned /api/state and /ws shapes. No new top-level key (S03_STATE_KEYS stays); additive fields inside
+// `player`, `devices[]`, `ma.providers` and `ma.mapping[]`.
+test('S04 /api/state and /ws frames: no new top-level key; player.source/provider, devices[].source, ma.providers, ma.mapping[].source', async (t) => {
+  const { bootMa } = await import('./helpers/ma-env.js');
+  const env = await bootMa(t, { ma: 'connect' });
+  const rest = await (await fetch(`http://127.0.0.1:${env.app.port}/api/state`)).json();
+  assert.deepEqual(Object.keys(rest), S03_STATE_KEYS, 'S04 adds no top-level state key');
+  assert.deepEqual(Object.keys(rest).slice(0, V01_STATE_KEYS.length), V01_STATE_KEYS);
+  const pk = Object.keys(rest.player);
+  assert.deepEqual(pk.slice(0, 10), ['output', 'queue', 'index', 'status', 'position', 'duration', 'volume', 'mode', 'lastError', 'current'], 'v0.1 player keys keep their order');
+  assert.deepEqual(pk.slice(10).sort(), ['provider', 'source']);
+  assert.equal(rest.player.source, 'lumitunes');
+  assert.equal(rest.player.provider, null);
+  assert.ok(Object.keys(rest.devices[0]).includes('source'));
+  assert.equal(rest.devices[0].source, 'lumitunes');
+  assert.ok(Array.isArray(rest.ma.providers));
+  assert.deepEqual(rest.ma.providers.map((p) => Object.keys(p).sort()), [['available', 'id', 'name', 'type'], ['available', 'id', 'name', 'type']]);
+  assert.deepEqual(rest.ma.mapping.map((m) => Object.keys(m).sort()), [['device', 'how', 'ok', 'playerId', 'playerName', 'source']]);
+  assert.equal(rest.ma.mapping[0].source, 'lumitunes');
+  for (const k of ['enabled', 'url', 'hasToken', 'status', 'players', 'mapping']) assert.ok(k in rest.ma, `ma.${k} keeps existing`);
+
+  await env.setSource('music-assistant');
+  const frame = await new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${env.app.port}/ws`);
+    ws.once('message', (m) => { ws.terminate(); resolve(JSON.parse(String(m))); });
+    ws.once('error', reject);
+  });
+  assert.deepEqual(Object.keys(frame), ['type', 'state']);
+  assert.deepEqual(Object.keys(frame.state), S03_STATE_KEYS);
+  assert.equal(frame.state.player.source, 'music-assistant');
+  assert.equal(frame.state.player.output.kind, 'ma');
+  assert.equal(frame.state.devices[0].source, 'music-assistant');
+  assert.equal(frame.state.ma.mapping[0].source, 'music-assistant');
 });

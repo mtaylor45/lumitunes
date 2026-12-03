@@ -60,12 +60,19 @@ services:
   # player uses the simulator's UUID, so unit 1 maps to it automatically in Settings > Music Assistant.
   # Set the URL to ws://127.0.0.1:8095/ws. Do not run it together with a real MA on the same host.
   # If you set MA_MOCK_TOKEN, enter the same token in Settings.
+  # MA_MOCK_SCENARIO picks what the mock reports (default is "default"):
+  #   default  two music providers (Spotify, Apple Music) and a small catalogue
+  #   none     no music providers configured (search shows the "no providers" state)
+  #   no-match providers work, but search finds nothing
+  #   old      server version 2.4.0, below Lumitunes' minimum (the "too old" state)
+  # MA_MOCK_VERSION overrides the version in every scenario.
   ma-mock:
     profiles: ["demo"]
     image: lumitunes:latest
     network_mode: host
     environment:
       - MA_MOCK_PORT=8095
+      # - MA_MOCK_SCENARIO=default      # default | none | no-match | old
       # - MA_MOCK_TOKEN=change-me
       # - MA_MOCK_VERSION=2.6.0
     command: ["node", "sim/ma-mock.js"]
