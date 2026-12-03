@@ -1,7 +1,7 @@
 // Music view: now playing, library, sources, radio, queue, output sheet.
 import { $, esc, fmt, S, ui, api, post, toast, route, player, livePos, pct, modeIcon, modeNext, modeLabel, thumb, safeArt, maActive } from '../core.js';
 import { icon } from '../icons.js';
-import { sourceToggle, maTabsHtml, providerName as provName, handleInput as maInput } from './ma-music.js';
+import { sourceToggle, maTabsHtml, maDown, maBlocker, providerName as provName, handleInput as maInput } from './ma-music.js';
 import { registerView, registerSheet, registerActions, registerForm, actions, renderView, closeSheet } from '../render.js';
 
 function nowPlaying() {
@@ -9,23 +9,25 @@ function nowPlaying() {
   const c = p.current;
   const pos = livePos();
   const ma = maActive();
+  const down = ma && maDown();
+  const dis = down ? ' disabled' : '';
   return `<div class="sticky">${sourceToggle()}
     <div class="art">${safeArt(c?.art) ? `<img src="${esc(safeArt(c.art))}" alt="">` : icon('music')}</div>
     <div class="np-title ellipsis">${esc(c?.title || 'Nothing playing')}</div>
-    <div class="np-artist ellipsis">${esc(c ? [c.artist, c.album].filter(Boolean).join(' — ') : ma ? 'Search Music Assistant to play something' : 'Pick something from your library')}${ma && p.provider ? ` <span class="badge prov-badge">${esc(provName(p.provider))}</span>` : ''}</div>
-    <input type="range" min="0" max="${Math.max(1, p.duration)}" value="${Math.floor(pos)}" step="1" data-live="seek" aria-label="Seek" style="--p:${pct(pos, p.duration)}%;margin-top:14px" ${p.duration ? '' : 'disabled'}>
+    <div class="np-artist ellipsis">${esc(c ? [c.artist, c.album].filter(Boolean).join(' — ') : down ? maBlocker() : ma ? 'Search Music Assistant to play something' : 'Pick something from your library')}${ma && p.provider ? ` <span class="badge prov-badge">${esc(provName(p.provider))}</span>` : ''}</div>
+    <input type="range" min="0" max="${Math.max(1, p.duration)}" value="${Math.floor(pos)}" step="1" data-live="seek" aria-label="Seek" style="--p:${pct(pos, p.duration)}%;margin-top:14px" ${p.duration && !down ? '' : 'disabled'}>
     <div class="times"><span data-live="pos">${fmt(pos)}</span><span>${p.duration ? fmt(p.duration) : (c ? 'Live' : '')}</span></div>
     <div class="transport">
-      <button class="icon-btn ${p.mode !== 'once' ? 'on' : ''}" data-act="mode" aria-label="${modeLabel[p.mode]}" title="${modeLabel[p.mode]}">${icon(modeIcon[p.mode])}</button>
-      <button class="icon-btn" data-act="prev" aria-label="Previous">${icon('prev')}</button>
-      <button class="icon-btn big" data-act="toggle" aria-label="${p.status === 'playing' ? 'Pause' : 'Play'}">${icon(p.status === 'playing' ? 'pause' : 'play')}</button>
-      <button class="icon-btn" data-act="next" aria-label="Next">${icon('next')}</button>
+      <button class="icon-btn ${p.mode !== 'once' ? 'on' : ''}" data-act="mode"${dis} aria-label="${modeLabel[p.mode]}" title="${modeLabel[p.mode]}">${icon(modeIcon[p.mode])}</button>
+      <button class="icon-btn" data-act="prev"${dis} aria-label="Previous">${icon('prev')}</button>
+      <button class="icon-btn big" data-act="toggle"${dis} aria-label="${p.status === 'playing' ? 'Pause' : 'Play'}">${icon(p.status === 'playing' ? 'pause' : 'play')}</button>
+      <button class="icon-btn" data-act="next"${dis} aria-label="Next">${icon('next')}</button>
       <button class="icon-btn" data-act="sheet" data-sheet="timer" aria-label="Sleep timer">${icon('moon')}</button>
     </div>
-    <div class="vol">${icon('vol0')}<input type="range" min="0" max="100" value="${p.volume}" data-live="volume" aria-label="Volume" style="--p:${p.volume}%">${icon('vol')}</div>
+    <div class="vol">${icon('vol0')}<input type="range" min="0" max="100" value="${p.volume}" data-live="volume"${dis} aria-label="Volume" style="--p:${p.volume}%">${icon('vol')}</div>
     ${ma ? `<div class="speaker-static" data-ma="speaker">${icon('speaker')} <span class="ellipsis">${esc(`Music Assistant - ${p.output?.name || 'player'}`)}</span></div>`
       : `<button class="btn block" style="margin-top:14px" data-act="sheet" data-sheet="output">${icon('speaker')} ${esc(p.output?.name || 'Choose speaker')}</button>`}
-    ${p.lastError ? `<p class="note" style="color:var(--danger)">${esc(p.lastError)}</p>` : ''}
+    ${p.lastError && !down ? `<p class="note" style="color:var(--danger)">${esc(p.lastError)}</p>` : ''}
   </div>`;
 }
 

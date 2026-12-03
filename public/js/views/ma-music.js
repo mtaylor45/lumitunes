@@ -58,16 +58,22 @@ export function maBlocker() {
   return null;
 }
 
+// True when Music Assistant is on but not connected (down, unreachable, too old, auth). Transport is disabled then.
+export const maDown = () => maEnabled() && S?.ma?.status?.state !== 'connected';
+
 export function sourceToggle() {
   if (!maEnabled()) return '';
   const on = maActive();
-  const reason = on ? null : maBlocker();
+  const reason = maBlocker();
+  const down = maDown();
+  // The reason is shown under the toggle: when MA can't be chosen, and when MA is the source but offline (above the fold).
+  const showReason = reason && (!on || down);
   return `<div class="src" data-ma="source">
-    <div class="segmented src-toggle" role="radiogroup" aria-label="Music source">
-      <button type="button" role="radio" aria-checked="${!on}" data-act="maSource" data-source="lumitunes">Lumitunes</button>
-      <button type="button" role="radio" aria-checked="${on}" data-act="maSource" data-source="music-assistant" ${reason ? `disabled aria-describedby="ma-reason"` : ''}>Music Assistant</button>
+    <div class="segmented src-toggle" role="radiogroup" aria-label="Music source" data-rove>
+      <button type="button" role="radio" aria-checked="${!on}" data-act="maSource" data-source="lumitunes" tabindex="${on ? -1 : 0}" data-row="ma-src-l">Lumitunes</button>
+      <button type="button" role="radio" aria-checked="${on}" data-act="maSource" data-source="music-assistant" ${!on && reason ? `disabled aria-describedby="ma-reason"` : ''} tabindex="${on ? 0 : -1}" data-row="ma-src-m">Music Assistant</button>
     </div>
-    ${reason ? `<p class="note src-reason" id="ma-reason">${esc(reason.replace(/\.$/, ''))} - <a href="#settings">Settings</a></p>` : ''}</div>`;
+    ${showReason ? `<p class="note src-reason" id="ma-reason" ${on ? 'role="status"' : ''}>${esc(reason.replace(/\.$/, ''))} - <a href="#settings">Settings</a>${down ? ` <button type="button" class="btn" data-act="maReconnectNow">Reconnect</button>` : ''}</p>` : ''}</div>`;
 }
 
 // ------------------------------------------------------------------ states
@@ -76,6 +82,7 @@ function offlinePanel() {
   const head = st.code === 'MA_VERSION_TOO_OLD' ? maBlocker() : (STATUS_COPY[st.code] ?? "Music Assistant isn't connected.");
   const link = `<a href="#settings">Settings</a>`;
   return `<div class="empty ma-empty" data-ma="down"><p>${esc(head)}</p><p class="small">Check the connection in ${link}.</p>
+    <button class="btn" data-act="maReconnectNow">Reconnect</button>
     <button class="btn" data-act="maSource" data-source="lumitunes">Use Lumitunes instead</button></div>`;
 }
 function noProvidersPanel() {
@@ -112,7 +119,7 @@ function searchBody() {
   } else if (!ui.maQuery.trim()) results = '<div class="empty">Search songs, albums, artists, playlists and radio from your Music Assistant providers.</div>';
   return `<div class="row" style="margin:14px 0 8px"><input type="search" placeholder="Search music" value="${esc(ui.maQuery)}" data-live="masearch" aria-label="Search Music Assistant" autocomplete="off"></div>
     ${providerStrip()}
-    <div data-live="maresults" aria-live="polite">${results}</div>`;
+    <div data-live="maresults">${results}</div>`;
 }
 
 function libraryBody() {
@@ -139,7 +146,8 @@ function queueBody() {
 export function maTabsHtml() {
   const tab = TABS.some(([id]) => id === ui.maTab) ? ui.maTab : 'search';
   const body = !connected() ? offlinePanel() : { search: searchBody, library: libraryBody, queue: queueBody }[tab]();
-  return `<div class="segmented" role="tablist" aria-label="Music Assistant" style="margin-top:18px">${TABS.map(([id, l]) => `<button role="tab" aria-selected="${tab === id}" data-act="maTab" data-tab="${id}">${l}</button>`).join('')}</div>${body}`;
+  return `<div class="segmented" role="tablist" aria-label="Music Assistant" style="margin-top:18px" data-rove>${TABS.map(([id, l]) => `<button role="tab" aria-selected="${tab === id}" data-act="maTab" data-tab="${id}" id="ma-tab-${id}" aria-controls="ma-panel" tabindex="${tab === id ? 0 : -1}" data-row="ma-tab-${id}">${l}</button>`).join('')}</div>
+    <div role="tabpanel" id="ma-panel" aria-labelledby="ma-tab-${tab}">${body}</div>`;
 }
 
 // ------------------------------------------------------------------ sheet
@@ -161,16 +169,27 @@ function refocus(sel, el) {
   if (f && el) { f.focus({ preventScroll: true }); if (pos !== null) f.setSelectionRange?.(pos, pos); }
 }
 
+// One persistent live region lives outside #view (index.html), so it is not rebuilt by renderView() and screen readers hear it.
+function announce(text) { const el = $('#maStatus'); if (el) el.textContent = text; }
+export function summary(r, error) {
+  if (error) return error;
+  if (!r) return '';
+  if (r.noProviders) return 'Music Assistant has no music providers yet.';
+  const n = GROUPS.reduce((c, [k]) => c + (r.results?.[k]?.length ?? 0), 0);
+  return n === 0 ? `No match found for "${r.query}"` : `${n} result${n === 1 ? '' : 's'}`;
+}
+
 async function runSearch(q, el) {
   const seq = ++ui.maSeq;
   q = q.trim();
-  if (!q) { ui.maResults = null; ui.maError = null; refocus('[data-live="masearch"]', el); return; }
+  if (!q) { ui.maResults = null; ui.maError = null; announce(''); refocus('[data-live="masearch"]', el); return; }
   const status = $('[data-live="maresults"]');
   if (status) status.setAttribute('aria-busy', 'true');
   let r;
   try { r = await request('GET', `/api/ma/search?q=${encodeURIComponent(q.slice(0, 200))}&limit=10`); } catch (e) { r = { ok: false, status: 0, data: { error: e.message } }; }
   if (seq !== ui.maSeq) return; // a newer search started: drop this reply
   if (r.ok) { ui.maResults = r.data; ui.maError = null; } else { ui.maResults = null; ui.maError = errorText(r); }
+  announce(summary(ui.maResults, ui.maError));
   refocus('[data-live="masearch"]', document.activeElement === el ? el : null);
 }
 
@@ -196,6 +215,7 @@ export function handleInput(el) {
 
 registerSheet('maitem', sheetItem);
 registerActions({
+  maReconnectNow: async () => { await post('/api/ma/reconnect'); toast('Reconnecting to Music Assistant…'); },
   maSource: async (d) => {
     const r = await api('PUT', `/api/ma/source/${encodeURIComponent(device())}`, { source: d.source });
     const warn = (r.warnings ?? []).includes('MA_STOP_FAILED');

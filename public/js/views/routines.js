@@ -51,8 +51,8 @@ const MA_TRANSPORT = [['play', 'Play'], ['pause', 'Pause'], ['toggle', 'Play or 
 // The Music Assistant step types are offered only when Music Assistant is on (or a saved step already uses one).
 const typeChoices = (a) => Object.entries(ACTION_TYPES).filter(([k]) => !MA_STEPS.includes(k) || maEnabled() || a.type === k);
 function actionParams(a, i) {
-  const sel = (name, opts, val) => `<select data-ap="${i}" data-k="${name}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
-  const num = (name, val, ph) => `<input type="number" data-ap="${i}" data-k="${name}" value="${esc(val ?? '')}" placeholder="${ph}">`;
+  const sel = (name, opts, val, label) => `<select data-ap="${i}" data-k="${name}"${label ? ` aria-label="${esc(label)}"` : ''}>${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const num = (name, val, ph, label) => `<input type="number" data-ap="${i}" data-k="${name}" value="${esc(val ?? '')}" placeholder="${ph}"${label ? ` aria-label="${esc(label)}"` : ''}>`;
   switch (a.type) {
     case 'power': case 'relaysAll': return sel('on', [['true', 'On'], ['false', 'Off']], a.on);
     case 'effect': return sel('n', namesUnit(a.device).effects.map((e) => [e.n, e.name]), a.n);
@@ -64,9 +64,9 @@ function actionParams(a, i) {
     case 'scene': return sel('id', S.scenes.map((s) => [s.id, s.name]), a.id);
     case 'wait': return num('seconds', a.seconds, 'seconds');
     case 'maPlay': return `<div class="stack"><input type="text" data-ap="${i}" data-k="uri" value="${esc(a.uri || '')}" placeholder="spotify://playlist/…" aria-label="Music Assistant link" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <div class="row">${sel('enqueue', [['false', 'Replace the queue'], ['true', 'Add to the queue']], !!a.enqueue)}${sel('radioMode', [['false', 'Play it'], ['true', 'Start radio']], !!a.radioMode)}</div></div>`;
-    case 'maTransport': return `<div class="row">${sel('action', MA_TRANSPORT, a.action)}${a.action === 'seek' ? num('seconds', a.seconds, 'seconds') : ''}</div>`;
-    case 'maVolume': return num('value', a.value, '0–100');
+      <div class="row">${sel('enqueue', [['false', 'Replace the queue'], ['true', 'Add to the queue']], !!a.enqueue, 'Queue behaviour')}${sel('radioMode', [['false', 'Play it'], ['true', 'Start radio']], !!a.radioMode, 'Play or start radio')}</div></div>`;
+    case 'maTransport': return `<div class="row">${sel('action', MA_TRANSPORT, a.action, 'Transport action')}${a.action === 'seek' ? num('seconds', a.seconds, 'seconds', 'Seek to (seconds)') : ''}</div>`;
+    case 'maVolume': return num('value', a.value, '0–100', 'Volume (0 to 100)');
     default: return '<span></span>';
   }
 }

@@ -148,8 +148,40 @@ function deferUntilBlur(el) {
   el.addEventListener('change', done);
 }
 
+// Cover art that fails to load is swapped for the same icon placeholder used when there is no art.
+export function artFallback(img) {
+  if (!img || img.tagName !== 'IMG' || !img.closest?.('.thumb, .art')) return false;
+  img.insertAdjacentHTML('afterend', icon('music'));
+  img.remove();
+  return true;
+}
+// Arrow-key roving focus for [data-rove] groups (the Music Assistant source toggle and tabs). Returns the element to activate, or null.
+export function roveTarget(group, current, key) {
+  const items = [...group.querySelectorAll('button:not([disabled])')];
+  const i = items.indexOf(current);
+  if (i < 0) return null;
+  const n = items.length;
+  const j = { ArrowRight: (i + 1) % n, ArrowDown: (i + 1) % n, ArrowLeft: (i - 1 + n) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[key];
+  return j === undefined ? null : items[j];
+}
+let bound = false;
+function bindOnce() {
+  if (bound) return;
+  bound = true;
+  document.addEventListener('error', (ev) => artFallback(ev.target), true);
+  document.addEventListener('keydown', (ev) => {
+    const group = ev.target.closest?.('[data-rove]');
+    const next = group && roveTarget(group, ev.target, ev.key);
+    if (!next) return;
+    ev.preventDefault();
+    next.focus();
+    next.click(); // radios and tabs activate on arrow, so what has focus is what is selected
+  });
+}
+
 export function render() {
   if (!S) return;
+  bindOnce();
   ensureTarget();
   applyTheme();
   renderBrand();

@@ -864,3 +864,102 @@ test('S04 ma-music.js keeps no copy of server state', () => {
   const mm = read(path.join(PUBLIC, 'js/views/ma-music.js'));
   assert.doesNotMatch(mm, /localStorage|sessionStorage|new WebSocket/);
 });
+
+// ---------------------------------------------------------------------------------------------
+// S04 UX review fixes (H1, H2, M1-M6).
+const DOWN = { state: 'reconnecting', code: 'MA_UNREACHABLE', message: 'x', serverVersion: null, since: 0, attempt: 2, nextRetryAt: null };
+const OLD = { state: 'failed', code: 'MA_VERSION_TOO_OLD', message: 'x', serverVersion: '2.4.0', since: 0, attempt: 0, nextRetryAt: null };
+
+test('S04 H1/M2/M3: MA is the source but offline: blocker under the toggle, subtitle replaced, transport disabled, one message', async () => {
+  const { core, renderMod } = await load();
+  for (const [status, text, notText] of [[DOWN, /Can&#39;t reach Music Assistant at that address/, null], [OLD, /Music Assistant 2\.4\.0 is too old for LiteTunes\. Update it to 2\.5\.0 or newer/, /isn&#39;t connected/]]) {
+    resetMaUi(core.ui);
+    core.setState(s04State({ ma: { status }, player: { lastError: 'Music Assistant is not connected' } }));
+    const html = renderMod.viewHtml('music');
+    const iReason = html.indexOf('id="ma-reason"');
+    assert.ok(iReason > 0, 'blocker shown under the toggle');
+    assert.ok(iReason < html.indexOf('class="art"'), 'blocker is above Now Playing');
+    assert.match(html.slice(iReason, html.indexOf('class="art"')), text);
+    assert.match(html.slice(iReason, html.indexOf('class="art"')), /data-act="maReconnectNow">Reconnect</, 'M1: Reconnect in the blocker');
+    assert.match(html, /<div class="np-artist[^>]*>[^<]*(Can&#39;t reach|too old)/, 'subtitle is the blocker');
+    assert.doesNotMatch(html, /Search Music Assistant to play something/);
+    for (const act of ['mode', 'prev', 'toggle', 'next']) assert.match(html, new RegExp(`data-act="${act}" disabled`), `${act} disabled`);
+    assert.match(html, /data-live="volume" disabled/);
+    assert.match(html, /data-live="seek"[^>]*disabled/);
+    assert.doesNotMatch(html, /Music Assistant is not connected/, 'M2: the stale lastError is not shown beside the cause');
+    if (notText) assert.doesNotMatch(html, notText, 'too old does not also say not connected');
+    assert.match(html, /data-act="maSource" data-source="music-assistant"(?! disabled)/, 'MA stays selected and enabled');
+  }
+  // connected: transport enabled, no blocker
+  core.setState(s04State());
+  const ok = renderMod.viewHtml('music');
+  assert.doesNotMatch(ok, /id="ma-reason"|data-act="toggle" disabled|data-live="volume" disabled/);
+});
+
+test('S04 M4: failed artwork falls back to the icon placeholder', async () => {
+  const { renderMod } = await load();
+  assert.equal(typeof renderMod.artFallback, 'function');
+  const mkImg = (inThumb) => { const log = []; return { log, tagName: 'IMG', closest: () => inThumb, insertAdjacentHTML: (w, h) => log.push(['ins', w, h]), remove: () => log.push(['rm']) }; };
+  const img = mkImg(true);
+  assert.equal(renderMod.artFallback(img), true);
+  assert.deepEqual(img.log.map((l) => l[0]), ['ins', 'rm']);
+  assert.match(img.log[0][2], /<svg/);
+  const other = mkImg(false);
+  assert.equal(renderMod.artFallback(other), false, 'only art images are replaced');
+  assert.deepEqual(other.log, []);
+  assert.equal(renderMod.artFallback({ tagName: 'DIV' }), false);
+  assert.equal(renderMod.artFallback(null), false);
+});
+
+test('S04 M5: the Music Assistant step controls have accessible names', async () => {
+  const { core, renderMod, viewMods } = await load();
+  const doc = fakeDocument();
+  stubGlobal('document', doc); stubGlobal('CSS', { escape: (x) => x });
+  try {
+    core.setState(singleUnitState(maFixture({})));
+    const draft = { name: 'x', actions: [{ type: 'maPlay', uri: '' }, { type: 'maTransport', action: 'seek', seconds: 5 }, { type: 'maVolume', value: 30 }] };
+    core.ui.sheet = { type: 'editor', kind: 'scenes', draft }; renderMod.renderSheet();
+    const html = doc.els['#sheet'].innerHTML;
+    for (const name of ['Queue behaviour', 'Play or start radio', 'Transport action', 'Seek to \\(seconds\\)', 'Volume \\(0 to 100\\)', 'Music Assistant link']) assert.match(html, new RegExp(`aria-label="${name}"`), name);
+    // every select and input of an MA step row is named
+    for (const m of html.matchAll(/<(select|input)\b[^>]*data-(?:ap|k)[^>]*>/g)) assert.match(m[0], /aria-label=/, m[0]);
+  } finally { delete globalThis.document; delete globalThis.CSS; core.ui.sheet = null; }
+});
+
+test('S04 H2: one persistent status region outside #view; results are not a live region', () => {
+  const html = read(path.join(PUBLIC, 'index.html'));
+  assert.match(html, /<p[^>]*id="maStatus"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.ok(html.indexOf('id="maStatus"') > html.indexOf('</main>'), 'outside #view');
+  assert.doesNotMatch(read(path.join(PUBLIC, 'js/views/ma-music.js')), /data-live="maresults" aria-live/);
+});
+
+test('S04 H2: result summaries for the status region', async () => {
+  const { viewMods } = await load();
+  const { summary } = viewMods['js/views/ma-music.js'];
+  const r = (n) => ({ query: 'q"', noProviders: false, results: { tracks: Array.from({ length: n }, () => ({})), albums: [], artists: [], playlists: [], radios: [] } });
+  assert.equal(summary(r(0)), 'No match found for "q""');
+  assert.equal(summary(r(1)), '1 result');
+  assert.equal(summary(r(12)), '12 results');
+  assert.equal(summary(null, 'boom'), 'boom');
+  assert.equal(summary(null, null), '');
+});
+
+test('S04 M6: roving focus for the source toggle and MA tabs', async () => {
+  const { core, renderMod } = await load();
+  core.setState(s04State()); resetMaUi(core.ui);
+  const html = renderMod.viewHtml('music');
+  assert.equal(count(html, /data-rove/g), 2);
+  assert.match(html, /role="tabpanel" id="ma-panel" aria-labelledby="ma-tab-search"/);
+  assert.match(html, /id="ma-tab-search" aria-controls="ma-panel" tabindex="0"/);
+  assert.match(html, /id="ma-tab-queue" aria-controls="ma-panel" tabindex="-1"/);
+  const btns = ['a', 'b', 'c'].map((n) => ({ n }));
+  const group = { querySelectorAll: () => btns };
+  const f = renderMod.roveTarget;
+  assert.equal(f(group, btns[0], 'ArrowRight'), btns[1]);
+  assert.equal(f(group, btns[2], 'ArrowRight'), btns[0], 'wraps');
+  assert.equal(f(group, btns[0], 'ArrowLeft'), btns[2]);
+  assert.equal(f(group, btns[1], 'Home'), btns[0]);
+  assert.equal(f(group, btns[1], 'End'), btns[2]);
+  assert.equal(f(group, btns[1], 'x'), null);
+  assert.equal(f(group, { n: 'z' }, 'ArrowRight'), null);
+});
