@@ -530,7 +530,7 @@
           "at": "2026-12-03T11:01:01Z",
           "gate": "before backend",
           "signals": {
-            "rateLimit": "allowed_warning seven_day, resets 2026-12-07T...",
+            "rateLimit": "allowed_warning seven_day, resets 2026-12-09T20:00:00Z",
             "contextPct": 46,
             "costUsd": 34.41
           },
