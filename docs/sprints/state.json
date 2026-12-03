@@ -443,6 +443,26 @@
           "agent": "lt-architect",
           "task": "design",
           "at": "2026-12-03T10:48:22Z"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T1-T3 MA mock+client/integration tests",
+          "at": "2026-12-03T10:53:53Z"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T4-T5 validation, store, render-check tests",
+          "at": "2026-12-03T10:53:53Z"
+        },
+        {
+          "agent": "lt-ux-designer",
+          "task": "U1 MA copy",
+          "at": "2026-12-03T10:53:53Z"
+        },
+        {
+          "agent": "lt-cicd-engineer",
+          "task": "C1 compose/README/CHANGELOG",
+          "at": "2026-12-03T10:53:53Z"
         }
       ],
       "modelLog": [
@@ -452,6 +472,34 @@
           "planned": "opus",
           "chosen": "opus",
           "reason": "normal; planned"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T1-T3 MA mock+client/integration tests",
+          "planned": "sonnet",
+          "chosen": "opus",
+          "reason": "T2 marked high complexity"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T4-T5 validation, store, render-check tests",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "planned"
+        },
+        {
+          "agent": "lt-ux-designer",
+          "task": "U1 MA copy",
+          "planned": "haiku",
+          "chosen": "haiku",
+          "reason": "planned"
+        },
+        {
+          "agent": "lt-cicd-engineer",
+          "task": "C1 compose/README/CHANGELOG",
+          "planned": "haiku",
+          "chosen": "haiku",
+          "reason": "planned"
         }
       ],
       "usageLog": [
@@ -467,9 +515,21 @@
           },
           "mode": "normal",
           "note": "maxSprintsPerSession reached; owner explicitly asked to start S03"
+        },
+        {
+          "at": "2026-12-03T10:53:53Z",
+          "gate": "wave1 (T1-3,T4-5,U1,C1)",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 42,
+            "costUsd": 31.33
+          },
+          "mode": "normal"
         }
       ],
-      "decisions": [],
+      "decisions": [
+        "Grouped the design's 15 tasks into 10 dispatches to stay inside maxAgentsPerSprint 14."
+      ],
       "reviews": []
     },
     {
