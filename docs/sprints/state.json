@@ -687,6 +687,11 @@
           "agent": "lt-test-engineer",
           "task": "T1",
           "at": "2026-12-03T12:08:21Z"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B1",
+          "at": "2026-12-03T12:36:15Z"
         }
       ],
       "modelLog": [
@@ -700,6 +705,13 @@
         {
           "agent": "lt-test-engineer",
           "task": "T1",
+          "planned": "opus",
+          "chosen": "sonnet",
+          "reason": "high in opus-critical sprint; conserve floor sonnet"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B1",
           "planned": "opus",
           "chosen": "sonnet",
           "reason": "high in opus-critical sprint; conserve floor sonnet"
@@ -727,12 +739,23 @@
             "costUsd": 41.53
           },
           "mode": "conserve"
+        },
+        {
+          "at": "2026-12-03T12:36:15Z",
+          "gate": "lt-backend-dev B1",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 65,
+            "costUsd": 46.09
+          },
+          "mode": "conserve"
         }
       ],
       "decisions": [
         "MA command/event names are still unverified (S03 human check open); S04 builds on src/ma/protocol.js constants only so a later correction stays in one file.",
         "Design copy is in designs/S04.md, so no separate UX-spec dispatch (saves one).",
-        "To confirm at review: maPlay implicitly switches the unit to MA; library `play` is skipped while MA owns the unit unless takeOver:true."
+        "To confirm at review: maPlay implicitly switches the unit to MA; library `play` is skipped while MA owns the unit unless takeOver:true.",
+        "--test-force-exit can silently drop tail tests of frontend.test.js under load (T1 finding); F1 to fix registration, gate checks the # tests total."
       ],
       "reviews": []
     },
