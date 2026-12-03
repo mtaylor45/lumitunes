@@ -524,3 +524,69 @@ test('CLI: a corrupt data file exits 1 with the message on stderr and leaves the
   assert.equal(fs.readFileSync(path.join(dir, 'lumitunes.json'), 'utf8'), corrupt);
   assert.deepEqual(listDir(dir), ['lumitunes.json']);
 });
+
+// ---------------------------------------------------------------------------------------------
+// S03 A12: the additive `ma` key (no schema bump), refusal of a non-object `ma`, file mode 0600.
+const MA_DEFAULTS = { enabled: false, url: '', token: '', players: [] };
+
+test('S03 maDefaults() exports the documented defaults and defaults() carries them', () => {
+  assert.equal(typeof S.maDefaults, 'function', 'maDefaults is not exported');
+  assert.deepEqual(S.maDefaults(), MA_DEFAULTS);
+  assert.notEqual(S.maDefaults().players, S.maDefaults().players, 'fresh array per call');
+  assert.deepEqual(S.defaults().ma, MA_DEFAULTS);
+});
+
+test('S03 a v2 file without `ma` loads with defaults, stays v2, and flushes byte-stable', () => {
+  const dir = dirWith('lumitunes.json', JSON.stringify(V2_BASE()));
+  const file = path.join(dir, 'lumitunes.json');
+  const store = new Store(dir);
+  assert.equal(store.data.schemaVersion, 2, 'no schema bump');
+  assert.deepEqual(store.data.ma, MA_DEFAULTS);
+  assert.equal(store.migratedFrom, null);
+  store.flush();
+  const first = fs.readFileSync(file);
+  assert.equal(JSON.parse(first.toString('utf8')).schemaVersion, 2);
+  assert.deepEqual(JSON.parse(first.toString('utf8')).ma, MA_DEFAULTS);
+  const again = new Store(dir);
+  assert.deepEqual(again.data, store.data);
+  again.flush();
+  assert.ok(fs.readFileSync(file).equals(first), 'second flush is byte-stable');
+});
+
+test('S03 a partial `ma` merges over the defaults and keeps its players', () => {
+  const players = [{ device: 'main', playerId: 'uuid:abc', udn: 'uuid:abc', how: 'udn' }];
+  const dir = dirWith('lumitunes.json', JSON.stringify({ ...V2_BASE(), ma: { enabled: true, url: 'ws://h:8095/ws', players, extra: 1 } }));
+  const store = new Store(dir);
+  assert.equal(store.data.ma.enabled, true);
+  assert.equal(store.data.ma.url, 'ws://h:8095/ws');
+  assert.equal(store.data.ma.token, '', 'missing token defaults');
+  assert.deepEqual(store.data.ma.players, players);
+  const dir2 = dirWith('lumitunes.json', JSON.stringify({ ...V2_BASE(), ma: { enabled: true, players: 'nope' } }));
+  assert.deepEqual(new Store(dir2).data.ma.players, [], 'non-array players becomes []');
+});
+
+for (const [label, ma] of [['number', 5], ['string', '"x"'], ['array', []], ['null', null], ['boolean', true]]) {
+  test(`S03 refuses \`ma\` that is ${label} with STORE_CORRUPT and leaves the file untouched`, () => {
+    const bytes = JSON.stringify({ ...V2_BASE(), ma: typeof ma === 'string' ? JSON.parse(ma) : ma });
+    assertRefusal({ 'lumitunes.json': bytes }, 'STORE_CORRUPT');
+  });
+}
+
+test('S03 a saved `ma` round-trips with its token and flush writes the file with mode 0600', () => {
+  const dir = dirWith('lumitunes.json', JSON.stringify(V2_BASE()));
+  const file = path.join(dir, 'lumitunes.json');
+  fs.chmodSync(file, 0o644);
+  const store = new Store(dir);
+  store.data.ma = { ...store.data.ma, enabled: true, url: 'ws://h:8095/ws', token: 'tok-secret' };
+  store.flush();
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.equal(new Store(dir).data.ma.token, 'tok-secret');
+  assert.ok(!listDir(dir).some((n) => n.endsWith('.tmp')));
+});
+
+test('S03 a fresh data dir creates lumitunes.json with mode 0600', () => {
+  const dir = tmpDir();
+  const store = new Store(dir);
+  store.flush();
+  assert.equal(fs.statSync(path.join(dir, 'lumitunes.json')).mode & 0o777, 0o600);
+});
