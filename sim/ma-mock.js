@@ -10,6 +10,7 @@
 // Test-only extras beyond the design's interface:
 //   - command `echo` replies with its args (to tell replies apart in reorder tests);
 //   - holdNext(command): the next such command gets no reply (pending requests, timeouts);
+//   - sendRaw(frame) to any socket (stray replies);
 //   - `sent` log of replies in send order, `openSockets`, and option `rawInfo` (a raw first frame instead of server info);
 //   - the mock deliberately echoes the offered token in its `auth` error details, like a careless server would,
 //     so tests can prove the client redacts what the server says.
@@ -198,6 +199,8 @@ export async function startMaMock({
         else if (JSON.stringify(before.get(id)) !== JSON.stringify(p)) broadcast(EVT.PLAYER_UPDATED, id, clone(p));
       }
     },
+    /** Send a raw frame (object -> JSON, string as is) to every open socket, authenticated or not. */
+    sendRaw(frame) { for (const c of conns) if (c.ws.readyState === 1) c.ws.send(typeof frame === 'string' ? frame : JSON.stringify(frame)); },
     /** Send a raw event to every authenticated client. */
     emit(event, objectId, data) { broadcast(event, objectId, data); },
     mutePongs(on = true) { cfg.muted = !!on; },

@@ -90,6 +90,17 @@ async function rejectsMa(promise, code, why) {
   return err;
 }
 
+/** No queueing while not connected: rejects with some MaError (the design names no code for this). */
+async function rejectsAnyMa(promise, why) {
+  const { MaError } = mod();
+  const err = await Promise.race([promise.then(() => null, (e) => e), wait(200).then(() => 'pending')]);
+  assert.notEqual(err, 'pending', `${why}: must reject at once, not queue`);
+  assert.ok(err instanceof MaError, `${why}: expected MaError, got ${err?.constructor?.name}: ${err?.message}`);
+  assert.match(err.code, /^MA_/);
+  observe('error.message', err.message);
+  return err;
+}
+
 const STATUS_KEYS = ['state', 'code', 'message', 'serverVersion', 'schemaVersion', 'serverId', 'since', 'attempt', 'nextRetryAt'];
 
 // ===================================================================================== T1: the mock itself
@@ -335,12 +346,12 @@ test('A1 out-of-order replies are matched by message_id; an unknown id is ignore
   assert.deepEqual(sentIds, [...reqIds].reverse(), 'the mock really answered in reverse order');
   mock.reorderReplies(false);
 
-  // A reply with an id the client never used: ignored, connection unaffected.
-  mock.emit('noop'); // keep the socket busy with an unrelated frame first
-  for (const ws of []) ws; // (no raw access to the mock socket needed: send a bogus reply through emit's channel below)
+  // Replies with ids the client never used: ignored, the connection is unaffected.
   const before = h.statuses.length;
-  await h.c.request('echo', { n: 4 });
-  assert.equal(h.statuses.length, before, 'no status change while requests succeed');
+  mock.sendRaw({ message_id: '999999', result: 'stray' });
+  mock.sendRaw({ message_id: '999998', error_code: 3, details: 'stray error' });
+  assert.deepEqual(await h.c.request('echo', { n: 4 }), { n: 4 });
+  assert.equal(h.statuses.length, before, 'no status change from stray replies');
   assert.equal(h.c.status.state, 'connected');
 });
 
@@ -376,11 +387,7 @@ for (const authMode of ['command', 'header']) {
     assert.equal(mock.connections.length, 1, 'no new connection after failed');
     assert.equal(h.c.status.state, 'failed', 'still failed');
     await waitFor(() => mock.openSockets === 0, 2000, 'socket closed after auth failure');
-    await rejectsMa(h.c.request(CMD.PLAYERS_ALL), h.c.status.state === 'connected' ? 'never' : (await (async () => {
-      // No queueing while not connected: reject at once with some MaError. Record the code used.
-      try { await h.c.request(CMD.PLAYERS_ALL); } catch (e) { return e.code; }
-      return 'resolved';
-    })()), 'request while failed');
+    await rejectsAnyMa(h.c.request(CMD.PLAYERS_ALL), 'request while failed (no queueing)');
 
     mock.setToken(WRONG); // the server now accepts the client's token
     const from = h.statuses.length;
@@ -566,7 +573,8 @@ function fakeClock(t) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_000_000 });
   t.mock.method(performance, 'now', () => Date.now());
   const drain = async () => { for (let i = 0; i < 20; i++) { await new Promise((r) => setImmediate(r)); } };
-  return { drain, tick: async (ms) => { for (let i = 0; i < ms; i++) { t.mock.timers.tick(1); await drain(); } } };
+  const tick = async (ms) => { for (let i = 0; i < ms; i++) { t.mock.timers.tick(1); await drain(); } };
+  return { drain, tick, tickTo: async (at) => { while (Date.now() < at) await tick(1); } };
 }
 
 const delayFor = (n, r, { baseMs, maxMs, jitter }) => Math.min(maxMs, baseMs * 2 ** (n - 1)) * (1 - jitter + 2 * jitter * r);
@@ -592,10 +600,12 @@ for (const r of [0, 1, 0.5]) {
       assert.equal(s.code, 'MA_UNREACHABLE', `attempt ${n}: code`);
       assert.equal(s.attempt, n, `attempt ${n}: status.attempt`);
       assert.ok(Math.abs(s.nextRetryAt - (s._t + want)) <= 1, `attempt ${n}: nextRetryAt ${s.nextRetryAt - s._t} ms ahead, want ${want}`);
+      // Measured from the moment the client entered reconnecting (s._t, fake clock), not from the last tick.
       const count = server.created.length;
-      await clock.tick(Math.ceil(want) - 1);
+      const due = s._t + want;
+      await clock.tickTo(Math.ceil(due) - 1);
       assert.equal(server.created.length, count, `attempt ${n}: no socket before ${want} ms`);
-      await clock.tick(2);
+      await clock.tickTo(Math.ceil(due) + 1);
       assert.equal(server.created.length, count + 1, `attempt ${n}: one new socket at ${want} ms`);
     }
     // The last three delays are the cap.
@@ -620,6 +630,11 @@ test('A5 attempt resets only after staying connected for resetAfterMs (fake cloc
     server.created.at(-1).ws.terminate();
     await clock.drain();
   };
+  /** Tick 1 ms at a time until connected, so "connected for N ms" below is measured from the real connect time. */
+  const untilConnected = async (maxMs) => {
+    for (let i = 0; i <= maxMs && c.status.state !== 'connected'; i++) await clock.tick(1);
+    assert.equal(c.status.state, 'connected', `reconnected within ${maxMs} ms`);
+  };
   c.start();
   await clock.drain();
   assert.equal(c.status.state, 'connected');
@@ -627,13 +642,13 @@ test('A5 attempt resets only after staying connected for resetAfterMs (fake cloc
   // A server that accepts and then drops: attempt keeps growing, so no tight loop.
   await dropAfter(10);
   assert.deepEqual(lastRetry(), { attempt: 1, ahead: 20 });
-  await clock.tick(21);
+  await untilConnected(21);
   await dropAfter(499);
   assert.deepEqual(lastRetry(), { attempt: 2, ahead: 40 }, 'connected for less than resetAfterMs: no reset');
-  await clock.tick(41);
+  await untilConnected(41);
   await dropAfter(100);
   assert.deepEqual(lastRetry(), { attempt: 3, ahead: 80 });
-  await clock.tick(81);
+  await untilConnected(81);
   await dropAfter(501);
   assert.deepEqual(lastRetry(), { attempt: 1, ahead: 20 }, 'connected for resetAfterMs: reset');
 });
@@ -668,7 +683,7 @@ test('A5 real sockets: mock stop() then restart() on the same port; spacing foll
     // A timer never fires early (1 ms rounding allowed); the upper bound is loose for loaded CI.
     assert.ok(gap >= want - 2 && gap <= want + 250, `retry ${n}: gap ${gap} ms, want ${want}`);
   });
-  assert.equal(delayFor(retries.length, 1, backoff), backoff.maxMs * 1.2, 'the cap was reached');
+  assert.ok(Math.abs(delayFor(retries.length, 1, backoff) - backoff.maxMs * 1.2) < 1e-6, 'the cap was reached');
 });
 
 // ===================================================================================== A6 faults
@@ -705,8 +720,7 @@ test('A6 request timeout -> MA_TIMEOUT and the pending map is empty; failNext ->
 test('A6 no queueing: request() while idle rejects at once and sends nothing', async (t) => {
   const mock = await mockFor(t);
   const h = mk(t, { url: mock.url });
-  const err = await rejectsMa(h.c.request(CMD.PLAYERS_ALL), (await h.c.request(CMD.PLAYERS_ALL).catch((x) => x)).code, 'idle');
-  assert.match(err.code, /^MA_/);
+  await rejectsAnyMa(h.c.request(CMD.PLAYERS_ALL), 'request while idle');
   assert.equal(mock.connections.length, 0);
   assert.equal(h.c.pendingCount, 0);
 });
