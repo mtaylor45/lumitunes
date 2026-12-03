@@ -91,3 +91,98 @@ export function normalizeUdn(s) {
   const t = s.trim().toLowerCase();
   return t.startsWith('uuid:') ? t.slice(5) : t;
 }
+
+// ---------------------------------------------------------------------------------------------- S04
+// Every name below is ⚠ (assumed, verify against a real server). sim/ma-mock.js exports the same table as `WIRE`.
+
+/** ⚠ Commands and events used for music browsing, transport and queues. */
+export const WIRE = Object.freeze({
+  PROVIDERS: 'providers',
+  SEARCH: 'music/search',
+  LIBRARY: (kind) => `music/${kind}/library_items`,
+  BROWSE: 'music/browse',
+  PLAY: 'players/cmd/play', PAUSE: 'players/cmd/pause', STOP: 'players/cmd/stop', NEXT: 'players/cmd/next',
+  PREVIOUS: 'players/cmd/previous', VOLUME_SET: 'players/cmd/volume_set',
+  ACTIVE_QUEUE: 'player_queues/get_active_queue', QUEUE_ITEMS: 'player_queues/items', PLAY_MEDIA: 'player_queues/play_media',
+  PLAY_INDEX: 'player_queues/play_index', SEEK: 'player_queues/seek', SHUFFLE: 'player_queues/shuffle',
+  REPEAT: 'player_queues/repeat', DELETE_ITEM: 'player_queues/delete_item', CLEAR: 'player_queues/clear',
+  EVT_QUEUE_UPDATED: 'queue_updated', EVT_QUEUE_ITEMS_UPDATED: 'queue_items_updated',
+  EVT_QUEUE_TIME_UPDATED: 'queue_time_updated', EVT_PROVIDERS_UPDATED: 'providers_updated',
+});
+
+/** ⚠ The library kinds Lumitunes lists, and the media_type each one holds. */
+export const LIBRARY_KINDS = Object.freeze({ tracks: 'track', albums: 'album', artists: 'artist', playlists: 'playlist', radios: 'radio' });
+export const MEDIA_TYPES = Object.freeze(['track', 'album', 'artist', 'playlist', 'radio']);
+/** ⚠ `music/search` replies with one list per key; the radio list is called `radio`. */
+export const SEARCH_KEYS = Object.freeze({ track: 'tracks', album: 'albums', artist: 'artists', playlist: 'playlists', radio: 'radio' });
+
+/** ⚠ `players/cmd/*` states -> Player status. Anything unknown is `stopped`. */
+export function playerStatus(state) {
+  return state === 'playing' ? 'playing' : state === 'paused' ? 'paused' : 'stopped';
+}
+
+/** ⚠ queue shuffle flag + repeat mode -> the Player's `mode` (`once|repeat-all|repeat-one|shuffle`). */
+export function queueMode(shuffle, repeat) {
+  if (shuffle === true) return 'shuffle';
+  return repeat === 'all' ? 'repeat-all' : repeat === 'one' ? 'repeat-one' : 'once';
+}
+
+/** The `repeat_mode` a Player mode asks for; null = leave repeat alone (shuffle). */
+export function repeatFor(mode) {
+  return mode === 'once' ? 'off' : mode === 'repeat-all' ? 'all' : mode === 'repeat-one' ? 'one' : null;
+}
+
+const str = (v) => (typeof v === 'string' ? v : '');
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+
+/** ⚠ A provider -> {id, name, type, available}; null for anything that is not a music provider. */
+export function normalizeProvider(p) {
+  if (!isObj(p) || p.type !== 'music') return null;
+  const id = str(p.instance_id) || str(p.domain);
+  if (!id) return null;
+  return { id, name: str(p.name) || id, type: 'music', available: p.available !== false };
+}
+export const normalizeProviders = (list) => (Array.isArray(list) ? list : []).map(normalizeProvider).filter(Boolean);
+
+/** ⚠ A media item (search, library, browse) -> {uri, mediaType, name, artist, album, art, provider, duration}. Null if it has no uri. */
+export function normalizeMediaItem(m) {
+  if (!isObj(m) || !str(m.uri)) return null;
+  const img = Array.isArray(m.metadata?.images) ? m.metadata.images.find((i) => isObj(i) && str(i.path)) : null;
+  return {
+    uri: m.uri, mediaType: str(m.media_type), name: str(m.name),
+    artist: str(m.artists?.[0]?.name) || str(m.artist?.name ?? m.artist), album: str(m.album?.name),
+    art: img ? img.path : null, provider: str(m.provider), duration: num(m.duration),
+  };
+}
+
+/** ⚠ Browse entries: folders have media_type 'folder' (or is_playable false). */
+export function normalizeBrowseItem(m) {
+  if (!isObj(m)) return null;
+  const uri = str(m.uri) || str(m.path);
+  if (!uri) return null;
+  const isFolder = m.media_type === 'folder' || m.is_playable === false;
+  const item = normalizeMediaItem({ ...m, uri });
+  return { uri, name: str(m.name), isFolder, ...(item && !isFolder ? { mediaType: item.mediaType, artist: item.artist, album: item.album, art: item.art, provider: item.provider, duration: item.duration } : {}) };
+}
+
+/** ⚠ `music/search` reply -> {tracks, albums, artists, playlists, radios} of normalised items. Never throws. */
+export function normalizeSearch(raw) {
+  const out = { tracks: [], albums: [], artists: [], playlists: [], radios: [] };
+  if (!isObj(raw)) return out;
+  for (const [type, key] of Object.entries(SEARCH_KEYS)) {
+    const list = Array.isArray(raw[key]) ? raw[key] : [];
+    out[type === 'radio' ? 'radios' : key] = list.map(normalizeMediaItem).filter(Boolean);
+  }
+  return out;
+}
+
+/** ⚠ A queue item (`player_queues/items` entry or a queue's current_item) -> Lumitunes queue item. Null if it has no id. */
+export function normalizeQueueItem(q) {
+  if (!isObj(q) || !str(q.queue_item_id)) return null;
+  const m = isObj(q.media_item) ? q.media_item : {};
+  const img = str(q.image?.path) || str(m.metadata?.images?.[0]?.path);
+  return {
+    source: 'ma', id: q.queue_item_id, uri: str(m.uri), title: str(q.name) || str(m.name), artist: str(m.artists?.[0]?.name), album: str(m.album?.name),
+    duration: num(q.duration ?? m.duration), art: img || null, provider: str(m.provider) || null, mediaType: str(m.media_type) || null,
+  };
+}

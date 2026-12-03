@@ -3,6 +3,11 @@ import { Renderer } from './upnp/soap.js';
 
 const POLL_MS = 1000;
 
+/** Thrown by a passive Player (the speaker's unit is on Music Assistant). Matches server.js' MA_* code rule. */
+export class PassiveError extends Error {
+  constructor() { super('The speaker is on Music Assistant'); this.name = 'PassiveError'; this.status = 409; this.code = 'MA_SOURCE_ACTIVE'; }
+}
+
 /**
  * Play queue + transport state for one output (a DLNA renderer or the raw-PCM stream).
  * Replaces the original app's counter-based auto-advance with real transport polling.
@@ -28,6 +33,7 @@ export class Player extends EventEmitter {
     this.userStopped = true;
     this.ramp = null;
     this.busy = false;
+    this.passive = false; // true while Music Assistant owns the speaker: this Player sends the renderer nothing
     this.pollTimer = setInterval(() => this.#poll().catch(() => {}), POLL_MS);
     pcm?.on('ended', () => this.#advance(false));
     pcm?.on('error', (e) => {
@@ -44,7 +50,7 @@ export class Player extends EventEmitter {
       output: this.output, queue: this.queue, index: this.index, status: this.status,
       position: Math.round(this.position), duration: Math.round(this.duration),
       volume: this.volume, mode: this.mode, lastError: this.lastError,
-      current: this.queue[this.index] ?? null,
+      current: this.queue[this.index] ?? null, source: 'lumitunes', provider: null,
     };
   }
 
@@ -57,14 +63,39 @@ export class Player extends EventEmitter {
     if (cur !== this.#lastCurrent) {
       const previous = this.#lastCurrent ? { ...this.#lastCurrent } : null;
       this.#lastCurrent = cur;
-      this.emit('track-changed', { at: Date.now(), track: cur ? { ...cur } : null, previous, index: this.index, status: this.status });
+      this.emit('track-changed', { at: Date.now(), track: cur ? { ...cur } : null, previous, index: this.index, status: this.status, source: 'lumitunes' });
     }
     this.emit('change');
   }
   #fail(e) { this.lastError = e?.message || String(e); this.#changed(); }
 
+  /** The hard ownership guarantee: while passive, nothing here touches the renderer or the PCM stream. */
+  setPassive(on) { this.passive = !!on; }
+
+  #guard() { if (this.passive) throw new PassiveError(); }
+
+  /**
+   * Hand the speaker to Music Assistant: one Stop (the only renderer call a passive-bound Player makes),
+   * status stopped, queue kept, then passive. Never throws on a renderer failure.
+   */
+  async releaseRenderer() {
+    this.userStopped = true; // the poll must not read the Stop below as "track ended"
+    this.cancelRamp();
+    if (!this.passive) {
+      try {
+        if (this.output?.kind === 'pcm') await this.pcm.stop();
+        else if (this.renderer) await this.renderer.stop();
+      } catch { /* a speaker that is already gone is released */ }
+    }
+    this.status = 'stopped';
+    this.position = 0;
+    this.seenPlaying = false;
+    this.passive = true;
+    this.#changed();
+  }
+
   async setOutput(desc) {
-    if (this.status !== 'stopped') await this.stop().catch(() => {});
+    if (this.status !== 'stopped' && !this.passive) await this.stop().catch(() => {});
     if (desc === 'pcm') {
       this.renderer = null;
       this.output = { kind: 'pcm', id: 'pcm', name: 'LiteTunes direct stream (experimental)' };
@@ -80,6 +111,7 @@ export class Player extends EventEmitter {
   }
 
   setQueue(items, { startIndex = 0, play = true } = {}) {
+    if (play) this.#guard();
     this.queue = items.map((it, i) => ({ ...it, key: `${Date.now().toString(36)}-${i}` }));
     if (this.mode === 'shuffle' && play && startIndex === -1) startIndex = Math.floor(Math.random() * this.queue.length);
     this.index = this.queue.length ? Math.max(0, startIndex) : -1;
@@ -106,6 +138,7 @@ export class Player extends EventEmitter {
   }
 
   async playIndex(i) {
+    this.#guard();
     this.#requireOutput();
     if (i < 0 || i >= this.queue.length) return;
     this.index = i;
@@ -141,6 +174,7 @@ export class Player extends EventEmitter {
   }
 
   async pause() {
+    this.#guard();
     this.#requireOutput();
     if (this.output.kind === 'pcm') await this.pcm.pause(); else await this.renderer.pause();
     this.status = 'paused';
@@ -148,6 +182,7 @@ export class Player extends EventEmitter {
   }
 
   async resume() {
+    this.#guard();
     this.#requireOutput();
     if (this.output.kind === 'pcm') {
       const track = this.resolveTrack(this.queue[this.index]);
@@ -161,6 +196,7 @@ export class Player extends EventEmitter {
   toggle() { return this.status === 'playing' ? this.pause() : this.play(); }
 
   async stop() {
+    if (this.passive) return; // Music Assistant owns the speaker; releaseRenderer() already stopped it
     this.userStopped = true;
     this.cancelRamp();
     if (this.output?.kind === 'pcm') await this.pcm.stop();
@@ -194,12 +230,14 @@ export class Player extends EventEmitter {
   }
 
   async #advance(manual) {
+    if (this.passive) return;
     const j = this.#nextIndex(manual);
     if (j < 0) { this.status = 'stopped'; this.userStopped = true; this.#changed(); return; }
     await this.playIndex(j).catch(() => {});
   }
 
   async seek(seconds) {
+    this.#guard();
     this.#requireOutput();
     const s = Math.max(0, Number(seconds) || 0);
     if (this.output.kind === 'pcm') {
@@ -211,6 +249,7 @@ export class Player extends EventEmitter {
   }
 
   async setVolume(v) {
+    this.#guard();
     this.volume = Math.round(Math.min(100, Math.max(0, Number(v))));
     this.#changed();
     if (this.renderer) await this.renderer.setVolume(this.volume);
@@ -238,7 +277,7 @@ export class Player extends EventEmitter {
   cancelRamp() { clearInterval(this.ramp); this.ramp = null; }
 
   async #poll() {
-    if (this.busy) return;
+    if (this.busy || this.passive) return;
     if (this.output?.kind === 'pcm') {
       if (this.status === 'playing') this.position = this.pcm.position;
       return;

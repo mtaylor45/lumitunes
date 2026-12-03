@@ -46,7 +46,7 @@ export class MaClient extends EventEmitter {
   get pendingCount() { return this.#pending.size; }
   #set(patch) { this.#st = { ...this.#st, ...patch, since: patch.state && patch.state !== this.#st.state ? Date.now() : this.#st.since }; this.emit('status', this.status); }
   start() { if (this.#started) return; this.#started = true; this.#connect(); }
-  reconnectNow() { this.#started = true; this.#protoFails = 0; this.#teardown(); this.#st.attempt = 0; this.#connect(); }
+  reconnectNow() { this.#started = true; this.#protoFails = 0; this.#gen++; this.#teardown(); this.#rejectAll('MA_DROPPED', 'Reconnecting'); this.#st.attempt = 0; this.#connect(); }
   async stop() {
     this.#started = false; this.#gen++;
     this.#teardown();
@@ -142,7 +142,13 @@ export class MaClient extends EventEmitter {
       const id = String(++this.#seq);
       const timer = setTimeout(() => { this.#pending.delete(id); reject(new MaError('MA_TIMEOUT', `${command} timed out`)); }, timeoutMs);
       this.#pending.set(id, { resolve, reject, timer });
-      this.#ws.send(JSON.stringify(buildCommand(id, command, args)));
+      try {
+        this.#ws.send(JSON.stringify(buildCommand(id, command, args)));
+      } catch (e) {
+        clearTimeout(timer);
+        this.#pending.delete(id);
+        reject(new MaError('MA_DROPPED', redact(`Send failed: ${e?.message ?? e}`, this.#token)));
+      }
     });
   }
   async request(command, args = {}, { timeoutMs } = {}) {

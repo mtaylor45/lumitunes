@@ -64,14 +64,17 @@ test('S04 Hub.ACTION_TYPES includes maPlay, maTransport and maVolume', () => {
 
 test('S04 save-time: bad maPlay/maTransport/maVolume steps are 400 in scenes and schedules; good ones save; an unknown device saves', async (t) => {
   const env = await bootMa(t);
+  // A new store carries default scenes and a schedule; a rejected save must leave them exactly as they were.
+  const scenesBefore = structuredClone(env.hub.store.data.scenes);
+  const schedulesBefore = structuredClone(env.hub.store.data.schedules);
   for (const [step, what] of BAD) {
     const sc = await env.api('POST', '/api/scenes', { id: 'x', name: 'X', actions: [{ type: 'power', on: true }, step] });
     assertHttp(sc, 400, 'BAD_REQUEST', `scene: ${what}`);
     const sch = await env.api('POST', '/api/schedules', { id: 'y', name: 'Y', enabled: true, time: '07:00', days: [], actions: [step] });
     assertHttp(sch, 400, 'BAD_REQUEST', `schedule: ${what}`);
   }
-  assert.deepEqual(env.hub.store.data.scenes, [], 'a rejected save stores nothing');
-  assert.deepEqual(env.hub.store.data.schedules, []);
+  assert.deepEqual(env.hub.store.data.scenes, scenesBefore, 'a rejected save stores nothing');
+  assert.deepEqual(env.hub.store.data.schedules, schedulesBefore);
   const saved = await env.api('POST', '/api/scenes', { id: 'good', name: 'Good', actions: GOOD });
   assert.equal(saved.status, 200, `${JSON.stringify(saved.body)} (GOOD has ${GOOD.length} steps, limit 50)`);
   const ghost = await env.api('POST', '/api/scenes', { id: 'ghost', name: 'Ghost', actions: [{ type: 'maVolume', value: 10, device: 'no-such-unit' }] });
@@ -177,6 +180,7 @@ test('S04 a failing run-time MA step does not abort the scene: device-error sour
   await mock.stop();
   await env.waitState((s) => s.ma.status.state !== 'connected', 4000, 'MA down');
   const n = env.callCount;
+  const sourceBefore = env.hub.store.data.ma.sources.main ?? 'lumitunes'; // the first block's maPlay reached MA and switched
   const e0 = env.busOf('device-error').filter((e) => e.source === 'ma').length;
   const r = await env.api('POST', '/api/actions', { actions: [
     { type: 'maPlay', uri: TRACK }, { type: 'maVolume', value: 20 }, { type: 'maTransport', action: 'pause' }, { type: 'power', on: true }, { type: 'effect', n: 5 },
@@ -186,7 +190,7 @@ test('S04 a failing run-time MA step does not abort the scene: device-error sour
   errs = env.busOf('device-error').filter((e) => e.source === 'ma');
   assert.ok(errs.length - e0 >= 3, `one device-error per failed MA step, got ${errs.length - e0}`);
   assert.deepEqual(env.calls(n, { mutating: true }), [], 'a maPlay that cannot reach MA never stops the Lumitunes side');
-  assert.equal(env.hub.store.data.ma.sources.main ?? 'lumitunes', 'lumitunes', 'and never flips the source');
+  assert.equal(env.hub.store.data.ma.sources.main ?? 'lumitunes', sourceBefore, 'and never flips the source');
 });
 
 test('S04 maVolume and maTransport on a unit that is on Lumitunes go to MA and leave the renderer alone', async (t) => {
