@@ -15,6 +15,19 @@ services:
       - ./data:/data                 # settings, scenes, schedules
       - /path/to/your/music:/music:ro
 
+  # Optional: a real Music Assistant (MA) server. Lumitunes runs without it. Uncomment this block
+  # only if you want to link a LiteTunes unit to an MA player (Settings > Music Assistant).
+  # Then: docker compose up -d music-assistant. Its web UI is on port 8095 (host networking).
+  # Pin a version tag instead of :latest if you want predictable upgrades.
+  #
+  # music-assistant:
+  #   image: ghcr.io/music-assistant/server:latest
+  #   container_name: music-assistant
+  #   network_mode: host
+  #   restart: unless-stopped
+  #   volumes:
+  #     - ./ma-data:/data              # MA's configuration and cache
+
   # Optional: two fake LiteTunes units to try the app without hardware.
   #   docker compose --profile demo up
   # Unit 1 (the default): Settings → Device IP 127.0.0.1, UDP port 58899, local port 58900, PCM port 58898.
@@ -42,3 +55,17 @@ services:
       - SIM_UUID=uuid:5a1e7e00-11fe-4000-8000-00000000c0df
       - SIM_NAME=Roof (simulated)
     command: ["node", "sim/simulator.js"]
+
+  # Optional, demo profile: a mock Music Assistant on port 8095 (no real MA needed). Its default
+  # player uses the simulator's UUID, so unit 1 maps to it automatically in Settings > Music Assistant.
+  # Set the URL to ws://127.0.0.1:8095/ws. Do not run it together with a real MA on the same host.
+  # If you set MA_MOCK_TOKEN, enter the same token in Settings.
+  ma-mock:
+    profiles: ["demo"]
+    image: lumitunes:latest
+    network_mode: host
+    environment:
+      - MA_MOCK_PORT=8095
+      # - MA_MOCK_TOKEN=change-me
+      # - MA_MOCK_VERSION=2.6.0
+    command: ["node", "sim/ma-mock.js"]

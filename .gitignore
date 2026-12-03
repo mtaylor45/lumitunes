@@ -18,3 +18,4 @@ launch.ps1
 *.dex
 jadx*/
 decompiled/
+ma-data/
