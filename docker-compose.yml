@@ -15,9 +15,12 @@ services:
       - ./data:/data                 # settings, scenes, schedules
       - /path/to/your/music:/music:ro
 
-  # Optional: a fake LiteTunes to try the app without hardware.
+  # Optional: two fake LiteTunes units to try the app without hardware.
   #   docker compose --profile demo up
-  # then set Settings → Device IP to 127.0.0.1, UDP port 58899, local port 58900, PCM port 58898.
+  # Unit 1 (the default): Settings → Device IP 127.0.0.1, UDP port 58899, local port 58900, PCM port 58898.
+  # Unit 2: add it under Devices (or POST /api/devices) with host 127.0.0.1, port 58999, tcpPort 58998.
+  # The second simulator needs its own UUID so Lumitunes sees it as a separate renderer.
+  # To run only one unit, use: docker compose --profile demo up simulator
   simulator:
     profiles: ["demo"]
     image: lumitunes:latest
@@ -26,4 +29,16 @@ services:
       - SIM_UDP=58899
       - SIM_TCP=58898
       - SIM_HTTP=49152
+    command: ["node", "sim/simulator.js"]
+
+  simulator-2:
+    profiles: ["demo"]
+    image: lumitunes:latest
+    network_mode: host
+    environment:
+      - SIM_UDP=58999
+      - SIM_TCP=58998
+      - SIM_HTTP=49153
+      - SIM_UUID=uuid:5a1e7e00-11fe-4000-8000-00000000c0df
+      - SIM_NAME=Roof (simulated)
     command: ["node", "sim/simulator.js"]

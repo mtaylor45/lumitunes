@@ -72,7 +72,31 @@ npm run sim &   # UDP 48899 / TCP 48898 / renderer on :49152
 npm start       # then set Device IP 127.0.0.1 and Local UDP port 48900
 ```
 
-Or use `docker compose --profile demo up`; ports are listed in `docker-compose.yml`.
+Or use `docker compose --profile demo up`, which starts two simulated units; ports are listed in
+`docker-compose.yml`.
+
+### Multiple units and groups
+
+One Lumitunes can control several LiteTunes units. Add each one under **Devices** (or with
+`POST /api/devices`) and give it its own address and ports. One unit is the **default**. The
+v0.1 routes (`/api/light/*`, `/api/relays/*`, `/api/gpio`, `/api/raw`) always act on the default
+unit, so existing clients keep working.
+
+A **group** is a named set of units, each with an `offsetMs` delay. Use it to stagger an
+effect across units, for example a chase that moves from the front yard to the roof:
+
+```bash
+curl -X POST http://lumitunes.local:8080/api/groups -H 'Content-Type: application/json' \
+  -d '{"id":"front","name":"Front yard","members":[{"device":"main","offsetMs":0},{"device":"roof","offsetMs":150}]}'
+```
+
+Actions take a `device` field: a unit id, a group id, or `"*"` for every unit. `staggerMs`
+spaces the units out evenly instead of using each member's `offsetMs`. Light, relay and sleep
+actions accept `device` and `staggerMs`. Music actions ignore `device`, because there is one player.
+
+Each unit must have its own UDP local port (or `0` for automatic), and its own `host:port`.
+Data saved by v0.1 is upgraded to the new format on first start, and the old file is kept as
+`lumitunes.json.v1.bak`.
 
 ## Configuration
 
@@ -119,6 +143,15 @@ POST /api/outputs/discover   POST /api/outputs/select {"id"}   POST /api/outputs
 GET  /api/servers/:id/browse?objectId=0
 GET|POST|PUT|DELETE /api/{scenes,schedules,stations}[/:id]
 POST /api/scenes/:id/run
+
+GET  /api/devices            POST /api/devices  {"name", "host", "port"?, "localPort"?, "tcpPort"?}
+GET|PUT|DELETE /api/devices/:deviceId
+POST /api/devices/:deviceId/light/power           POST /api/devices/:deviceId/light/effect
+POST /api/devices/:deviceId/light/next-effect     POST|DELETE /api/devices/:deviceId/light/timer
+POST /api/devices/:deviceId/relays/:ch            POST /api/devices/:deviceId/gpio  and  /raw
+GET  /api/groups             POST /api/groups
+PUT|DELETE /api/groups/:id
+POST /api/actions            {"actions": [{"type": "effect", "n": 3, "device": "front", "staggerMs": 100}]}
 ```
 
 Home Assistant example (`configuration.yaml`):
