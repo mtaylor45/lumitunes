@@ -697,6 +697,11 @@
           "agent": "lt-backend-dev",
           "task": "B2",
           "at": "2026-12-03T12:53:41Z"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "F1",
+          "at": "2026-12-03T12:59:09Z"
         }
       ],
       "modelLog": [
@@ -727,6 +732,13 @@
           "planned": "sonnet",
           "chosen": "haiku",
           "reason": "medium; conserve one tier down"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "F1",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "high -> opus, conserve -> sonnet"
         }
       ],
       "usageLog": [
@@ -769,6 +781,17 @@
             "rateLimit": "allowed_warning seven_day"
           },
           "mode": "conserve"
+        },
+        {
+          "at": "2026-12-03T12:59:09Z",
+          "gate": "lt-frontend-dev F1",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 70,
+            "costUsd": 49.0
+          },
+          "mode": "conserve",
+          "note": "context at 70%: end session after S04"
         }
       ],
       "decisions": [
@@ -778,7 +801,8 @@
         "--test-force-exit can silently drop tail tests of frontend.test.js under load (T1 finding); F1 to fix registration, gate checks the # tests total.",
         "A maPlay that reaches MA switches the unit to MA even if play_media then fails (no rollback); matches the route behaviour.",
         "Two ma-actions test bugs fixed by orchestrator: compare to default scenes/schedules instead of []; 'never flips' compares to the source before the MA-down block.",
-        "Only the default unit drives the global Player's passive mode; other units switch only their MaPlayer."
+        "Only the default unit drives the global Player's passive mode; other units switch only their MaPlayer.",
+        "GET /api/ma/queue for a unit not on MA: 409 MA_NOT_ACTIVE (new code). Search with no cached providers returns noProviders without calling MA."
       ],
       "reviews": []
     },
