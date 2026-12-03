@@ -1,7 +1,7 @@
 {
   "round": 1,
   "roadmap": "docs/ROADMAP.md",
-  "pausedReason": null,
+  "pausedReason": "5-hour plan limit hit during S04 U2 (UX review); resets 2026-12-03T15:40:00Z. Resume: SendMessage the U2 agent to finish, then reviewer gate and close S04.",
   "sprints": [
     {
       "id": "S01",
@@ -702,6 +702,11 @@
           "agent": "lt-frontend-dev",
           "task": "F1",
           "at": "2026-12-03T12:59:09Z"
+        },
+        {
+          "agent": "lt-ux-designer",
+          "task": "U2",
+          "at": "2026-12-03T17:53:43Z"
         }
       ],
       "modelLog": [
@@ -739,6 +744,13 @@
           "planned": "sonnet",
           "chosen": "sonnet",
           "reason": "high -> opus, conserve -> sonnet"
+        },
+        {
+          "agent": "lt-ux-designer",
+          "task": "U2",
+          "planned": "sonnet",
+          "chosen": "haiku",
+          "reason": "conserve"
         }
       ],
       "usageLog": [
@@ -792,6 +804,14 @@
           },
           "mode": "conserve",
           "note": "context at 70%: end session after S04"
+        },
+        {
+          "at": "2026-12-03T17:53:43Z",
+          "gate": "lt-ux-designer U2 (failed dispatch)",
+          "signals": {
+            "rateLimit": "rejected five_hour (HTTP 429), resets 15:40Z"
+          },
+          "mode": "paused"
         }
       ],
       "decisions": [
