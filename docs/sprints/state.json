@@ -682,6 +682,11 @@
           "agent": "lt-architect",
           "task": "design",
           "at": "2026-12-03T12:04:27Z"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T1",
+          "at": "2026-12-03T12:08:21Z"
         }
       ],
       "modelLog": [
@@ -691,6 +696,13 @@
           "planned": "opus",
           "chosen": "sonnet",
           "reason": "conserve: one tier down (opus-critical floor is sonnet)"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T1",
+          "planned": "opus",
+          "chosen": "sonnet",
+          "reason": "high in opus-critical sprint; conserve floor sonnet"
         }
       ],
       "usageLog": [
@@ -705,10 +717,22 @@
           },
           "mode": "conserve",
           "note": "owner asked to start S04; opus-critical sprint"
+        },
+        {
+          "at": "2026-12-03T12:08:21Z",
+          "gate": "lt-test-engineer T1",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 63,
+            "costUsd": 41.53
+          },
+          "mode": "conserve"
         }
       ],
       "decisions": [
-        "MA command/event names are still unverified (S03 human check open); S04 builds on src/ma/protocol.js constants only so a later correction stays in one file."
+        "MA command/event names are still unverified (S03 human check open); S04 builds on src/ma/protocol.js constants only so a later correction stays in one file.",
+        "Design copy is in designs/S04.md, so no separate UX-spec dispatch (saves one).",
+        "To confirm at review: maPlay implicitly switches the unit to MA; library `play` is skipped while MA owns the unit unless takeOver:true."
       ],
       "reviews": []
     },
