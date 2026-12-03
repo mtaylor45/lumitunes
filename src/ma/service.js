@@ -176,6 +176,9 @@ export class MaService extends EventEmitter {
       if (!isStr(body.token) || body.token.length > 4096) throw new MaServiceError(400, 'MA_BAD_REQUEST', 'token must be a string of at most 4096 characters');
       next.token = body.token;
     }
+    // The saved token belongs to the saved address: a new address without a new token clears it, so a
+    // changed URL can never receive the old secret.
+    if (next.url !== cfg.url && body.token === undefined) next.token = '';
     if (next.enabled && !next.url) throw new MaServiceError(400, 'MA_NOT_CONFIGURED', 'Enter the Music Assistant address first');
     const restart = next.enabled !== cfg.enabled || next.url !== cfg.url || next.token !== cfg.token;
     Object.assign(cfg, next);
@@ -188,13 +191,17 @@ export class MaService extends EventEmitter {
     try { return normalizeUrl(url); } catch (e) { throw new MaServiceError(400, e instanceof MaError ? e.code : 'MA_BAD_URL', e.message); }
   }
 
-  async test({ url, token } = {}) {
+  async test(body = {}) {
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new MaServiceError(400, 'MA_BAD_REQUEST', 'Body must be an object');
+    const { url, token } = body;
     if (url !== undefined && !isStr(url)) throw new MaServiceError(400, 'MA_BAD_URL', 'url must be a string');
     if (token !== undefined && !isStr(token)) throw new MaServiceError(400, 'MA_BAD_REQUEST', 'token must be a string');
     const useUrl = url === undefined || url.trim() === '' ? this.#cfg.url : url;
-    const useToken = token === undefined || token === '' ? this.#cfg.token : token;
     if (!useUrl) throw new MaServiceError(400, 'MA_NOT_CONFIGURED', 'Enter the Music Assistant address first');
     const target = this.#normalize(useUrl);
+    // Only send the saved token to the saved address; a different address must bring its own token.
+    const savedTarget = this.#cfg.url ? this.#normalize(this.#cfg.url) : '';
+    const useToken = token === undefined || token === '' ? (target === savedTarget ? this.#cfg.token : '') : token;
     let timer;
     const limit = new Promise((resolve) => { timer = setTimeout(() => resolve({ ok: false, code: 'MA_TIMEOUT', message: 'The test took too long' }), TEST_TOTAL_MS); timer.unref?.(); });
     try {

@@ -41,3 +41,35 @@ test('error bodies carry a code; state.ma has minVersion; mapping how none vs ma
   assert.equal((await api('GET', '/api/ma/status')).body.mapping[0].how, 'manual');
   assert.ok(app.hub.ma);
 });
+
+test('the saved token is only ever sent to the saved address', async (t) => {
+  const { startMaMock } = await import('../sim/ma-mock.js');
+  const home = await startMaMock({ token: 's3cret-token' });
+  const other = await startMaMock();
+  t.after(async () => { await home.close(); await other.close(); });
+  const { app, api } = await boot(t);
+  const saved = await api('PUT', '/api/ma/settings', { enabled: false, url: home.url, token: 's3cret-token' });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+
+  // Test against a different address with no token: the saved token must not travel there.
+  await api('POST', '/api/ma/test', { url: other.url });
+  const leaked = JSON.stringify([other.connections, other.received]).includes('s3cret-token');
+  assert.equal(leaked, false, 'saved token sent to a different host by /api/ma/test');
+
+  // Test against the saved address with a blank token still uses the saved one.
+  const ok = await api('POST', '/api/ma/test', { url: home.url, token: '' });
+  assert.equal(ok.body.ok, true, JSON.stringify(ok.body));
+
+  // Changing the address without a token clears the saved token.
+  await api('PUT', '/api/ma/settings', { url: other.url });
+  assert.equal((await api('GET', '/api/ma/status')).body.hasToken, false);
+  assert.equal(JSON.stringify(app.hub.store.data.ma).includes('s3cret-token'), false);
+});
+
+test('a JSON null body on the MA routes is a 400, not a 500', async (t) => {
+  const { api } = await boot(t);
+  for (const [m, u] of [['POST', '/api/ma/test'], ['PUT', '/api/ma/settings'], ['PUT', '/api/ma/mapping/main']]) {
+    const r = await api(m, u, null);
+    assert.equal(r.status, 400, `${m} ${u}: ${r.status} ${JSON.stringify(r.body)}`);
+  }
+});

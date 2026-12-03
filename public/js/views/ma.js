@@ -189,7 +189,7 @@ export function maCard() {
   const badUrl = fieldError?.field === 'url' ? fieldError.text : null;
   const tokenHint = m.status.code === 'MA_AUTH_FAILED' && m.status.state === 'failed' ? "That token wasn't accepted. Paste a new one."
     : pendingClear ? 'The saved token will be removed when you save.'
-    : m.hasToken ? 'Saved. Leave blank to keep the saved token.'
+    : m.hasToken ? 'Saved. Leave blank to keep the saved token. A new address needs the token again.'
     : 'Create a long-lived token in Music Assistant and paste it here. Needed only if Music Assistant asks for one.';
   const tokenPh = pendingClear ? 'Will be removed on save' : m.hasToken ? 'Saved. Leave blank to keep it.' : '';
 

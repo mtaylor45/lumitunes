@@ -42,6 +42,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Changing the Music Assistant address without entering a token clears the saved token, and Test connection only uses the saved token for the saved address, so the token is never sent to another host.
+- API error bodies now include a machine-readable `code` next to `error`; status codes are unchanged.
+- Editing a scene or schedule re-validates the whole record, so a v0.1 record with an invalid action must be fixed before it can be saved; `publicBaseUrl` must be a string.
+
 - A corrupt, unreadable or newer-version data file now stops startup with a clear error
   (exit 1) instead of being silently replaced with defaults.
 - The data file is written with mode `0600` (owner read/write only), because it can hold the

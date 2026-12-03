@@ -432,10 +432,10 @@
     {
       "id": "S03",
       "title": "Music Assistant I: client, mock, settings",
-      "status": "in_progress",
+      "status": "done",
       "hardStop": false,
       "startedAt": "2026-12-03T10:48:22Z",
-      "completedAt": null,
+      "completedAt": "2026-12-03T11:50:39Z",
       "baseCommit": "be7943b848dc820f4fc112d612e178b005b7938b",
       "pr": null,
       "agentDispatches": [
@@ -656,9 +656,17 @@
         "Test connection works with MA switched off; MA_DISABLED only from Reconnect while off.",
         "MA_PROTOCOL: retry, but go to failed after 3 consecutive protocol errors (a non-MA service at the URL must not retry forever).",
         "No MA status on Home in S03; S04 may add a chip.",
-        "A13 staggerMs test compared against 0 scenes but the data file gets defaults; fixed to compare with the pre-POST list (same strictness)."
+        "A13 staggerMs test compared against 0 scenes but the data file gets defaults; fixed to compare with the pre-POST list (same strictness).",
+        "Changing the MA URL without a token clears the saved token; Test uses the saved token only for the saved URL.",
+        "Editing a v0.1 scene/schedule with an invalid action now returns 400 until fixed; non-string publicBaseUrl is 400 (was coerced). Accepted as hardening, noted in CHANGELOG."
       ],
-      "reviews": []
+      "reviews": [
+        {
+          "at": "2026-12-03T11:50:39Z",
+          "verdict": "PASS",
+          "notes": "Medium finding (saved token could be sent to another host via /api/ma/test or a URL change) and null-body 500 fixed by orchestrator with tests; other lows carried to S04."
+        }
+      ]
     },
     {
       "id": "S04",

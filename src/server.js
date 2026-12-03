@@ -113,7 +113,7 @@ export function buildRoutes(hub) {
     'PUT /api/ma/settings': (_, b) => hub.ma.applySettings(b),
     'POST /api/ma/test': (_, b) => hub.ma.test(b),
     'POST /api/ma/reconnect': () => hub.ma.reconnect(),
-    'PUT /api/ma/mapping/:deviceId': (p, b) => hub.ma.setMapping(p.deviceId, b.playerId),
+    'PUT /api/ma/mapping/:deviceId': (p, b) => hub.ma.setMapping(p.deviceId, b?.playerId),
 
     // Music
     'POST /api/outputs/discover': () => { hub.refreshDevices().catch(() => {}); },
