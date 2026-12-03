@@ -707,6 +707,16 @@
           "agent": "lt-ux-designer",
           "task": "U2",
           "at": "2026-12-03T17:53:43Z"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "UX fixes (resumed)",
+          "at": "2026-12-03T17:58:57Z"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "gate",
+          "at": "2026-12-03T17:58:57Z"
         }
       ],
       "modelLog": [
@@ -751,6 +761,20 @@
           "planned": "sonnet",
           "chosen": "haiku",
           "reason": "conserve"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "UX fixes (resumed)",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "resumed same agent"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "gate",
+          "planned": "opus",
+          "chosen": "sonnet",
+          "reason": "conserve; reviewer floor sonnet"
         }
       ],
       "usageLog": [
@@ -819,6 +843,14 @@
           "signals": {
             "rateLimit": "allowed_warning seven_day (5-hour reset passed)",
             "contextPct": 74
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-03T17:58:57Z",
+          "gate": "lt-reviewer",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day"
           },
           "mode": "conserve"
         }
