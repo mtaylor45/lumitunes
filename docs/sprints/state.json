@@ -671,15 +671,46 @@
     {
       "id": "S04",
       "title": "Music Assistant II: playback, output ownership, search",
-      "status": "pending",
+      "status": "in_progress",
       "hardStop": false,
-      "startedAt": null,
+      "startedAt": "2026-12-03T12:04:27Z",
       "completedAt": null,
-      "baseCommit": null,
+      "baseCommit": "bf9bacaaaeb553668e869abdd60792aa13516d96",
       "pr": null,
-      "agentDispatches": 0,
-      "modelLog": [],
-      "usageLog": []
+      "agentDispatches": [
+        {
+          "agent": "lt-architect",
+          "task": "design",
+          "at": "2026-12-03T12:04:27Z"
+        }
+      ],
+      "modelLog": [
+        {
+          "agent": "lt-architect",
+          "task": "design",
+          "planned": "opus",
+          "chosen": "sonnet",
+          "reason": "conserve: one tier down (opus-critical floor is sonnet)"
+        }
+      ],
+      "usageLog": [
+        {
+          "at": "2026-12-03T12:04:27Z",
+          "gate": "sprint-start",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day, resets 2026-12-09T20:00:00Z",
+            "contextPct": 61,
+            "costUsd": 40.77,
+            "budgetMode": "normal"
+          },
+          "mode": "conserve",
+          "note": "owner asked to start S04; opus-critical sprint"
+        }
+      ],
+      "decisions": [
+        "MA command/event names are still unverified (S03 human check open); S04 builds on src/ma/protocol.js constants only so a later correction stays in one file."
+      ],
+      "reviews": []
     },
     {
       "id": "S05",
