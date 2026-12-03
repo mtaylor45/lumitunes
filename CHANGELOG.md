@@ -26,11 +26,30 @@ All notable changes to this project are documented here. The format follows
 - The demo compose profile starts a second simulated unit (`simulator-2`, ports 58999/58998/49153).
 - v0.1 API compatibility: the existing `/api/light/*`, `/api/relays/*`, `/api/gpio`, `/api/raw`
   and `/api/state` routes are unchanged and act on the default unit.
+- Music Assistant connection. Lumitunes connects to a Music Assistant server over
+  WebSocket, with token auth, a version check, automatic reconnection with backoff, and a
+  connection test. No playback yet.
+- Settings > Music Assistant card: URL, token, status, Test connection, and a mapping row that
+  links each LiteTunes unit to an MA player (found by DLNA UDN, then by IP, or chosen by hand).
+- `GET /api/ma/status`, `PUT /api/ma/settings`, `POST /api/ma/test`, `POST /api/ma/reconnect`
+  and `PUT /api/ma/mapping/:deviceId`. The token is never returned by any route.
+- `state.ma` (in `/api/state` and `/ws`) reports the Music Assistant status, players and
+  mapping. It has `hasToken` but never the token itself.
+- `npm run ma-mock` and the `ma-mock` service in the demo compose profile: a mock Music
+  Assistant on port 8095 for trying the connection without a real server.
+- A commented `music-assistant` example in `docker-compose.yml` (optional, host networking).
+- A "Music Assistant (optional)" setup section in the README.
 
 ### Changed
 
+- Changing the Music Assistant address without entering a token clears the saved token, and Test connection only uses the saved token for the saved address, so the token is never sent to another host.
+- API error bodies now include a machine-readable `code` next to `error`; status codes are unchanged.
+- Editing a scene or schedule re-validates the whole record, so a v0.1 record with an invalid action must be fixed before it can be saved; `publicBaseUrl` must be a string.
+
 - A corrupt, unreadable or newer-version data file now stops startup with a clear error
   (exit 1) instead of being silently replaced with defaults.
+- The data file is written with mode `0600` (owner read/write only), because it can hold the
+  Music Assistant token.
 - Data file schema 2. The single `device` block becomes a `devices` list with a
   `defaultDevice`, and `groups` is added. Existing v1 files migrate automatically on first start.
   The original is kept as `lumitunes.json.v1.bak`.
@@ -43,6 +62,17 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - An ffmpeg failure in the experimental direct-stream output no longer crashes the server.
+- A scene that runs itself, directly or through another scene (A→B→A), no longer recurses
+  forever. Each run tracks the scenes it is already running, so a scene is skipped when it is
+  reached again, and nesting deeper than 8 levels returns 400. This applies to schedules and
+  `POST /api/actions` too.
+- Invalid actions return 400 before anything is sent: an unknown action type, a relay channel
+  outside 1–6, an effect number outside the valid range, or a non-numeric value. Previously some
+  of these were sent partway, or caused a 500.
+- Scenes and schedules are validated when saved, so a bad `staggerMs` or an oversized action list
+  gets a 400 instead of failing later when run.
+- `PUT /api/settings` no longer changes the default unit when another field in the same request
+  is invalid.
 
 ## [0.1.0] - 2026-12-01
 

@@ -19,6 +19,7 @@
   "scripts": {
     "start": "node src/server.js",
     "sim": "node sim/simulator.js",
+    "ma-mock": "node sim/ma-mock.js",
     "test": "node --test --test-force-exit test/*.test.js"
   },
   "dependencies": {

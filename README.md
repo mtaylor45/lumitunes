@@ -98,6 +98,31 @@ Each unit must have its own UDP local port (or `0` for automatic), and its own `
 Data saved by v0.1 is upgraded to the new format on first start, and the old file is kept as
 `lumitunes.json.v1.bak`.
 
+## Music Assistant (optional)
+
+Lumitunes can connect to a [Music Assistant](https://music-assistant.io/) (MA) server and link
+each LiteTunes unit to an MA player. This release sets up the connection and the link only.
+Playback through MA is not available yet.
+
+1. **Run Music Assistant** on your network. The compose file has a commented `music-assistant`
+   service you can enable, or use your existing MA install. Lumitunes expects MA on port **8095**
+   (`ws://<ma-host>:8095/ws`).
+2. **Create a long-lived token** in Music Assistant. The menu for this is in MA's web UI under
+   your user settings, and its name can differ between MA versions.
+3. In Lumitunes, open **Settings > Music Assistant**, turn on **Use Music Assistant**, and enter
+   the URL (for example `ws://ma.local:8095/ws`; `ma.local` and `http://ma.local:8095` also work)
+   and the token. Press **Test connection**, then **Save**. The status row shows when it is
+   connected.
+4. **Link the unit.** Under *LiteTunes plays in Music Assistant as*, choose the MA player for
+   this unit. Lumitunes first looks for an MA player whose ID matches the speaker's DLNA device
+   ID (UDN), and then for one whose IP address matches the speaker. When it finds one
+   automatically, the row says *Found automatically*. A choice you make yourself is kept.
+
+The token is stored only on the Lumitunes server, in the data file (`DATA_DIR/lumitunes.json`),
+and it is never sent back to the browser. The data file is created with permissions `0600`
+(readable only by its owner). Anyone with access to that file can read the token, so protect
+`DATA_DIR` as you would any other credential.
+
 ## Configuration
 
 | Env var | Default | |

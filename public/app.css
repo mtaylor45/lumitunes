@@ -104,7 +104,7 @@ input[type="range"]::-moz-range-progress { height: 6px; border-radius: 3px; back
 input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px #0008; }
 input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff; }
 
-input[type="text"], input[type="url"], input[type="number"], input[type="time"], input[type="search"], select {
+input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="time"], input[type="search"], select {
   width: 100%; min-height: 44px; padding: 0 14px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2);
 }
 label.field { display: block; }
@@ -201,7 +201,7 @@ label.field > span { display: block; font-size: 13px; color: var(--muted); margi
 /* ---- S02 multi-device UI (UX spec 12). Appended so the single-unit rules above are unchanged. */
 :root { --line-strong: #6b7490; }
 html { scroll-padding: 72px 0 180px; }
-input[type="text"], input[type="url"], input[type="number"], input[type="time"], input[type="search"], select { border-color: var(--line-strong); }
+input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="time"], input[type="search"], select { border-color: var(--line-strong); }
 .switch[aria-checked="false"] { border-color: var(--line-strong); }
 .brand-btn { display: flex; align-items: center; gap: 10px; min-height: 44px; min-width: 0; max-width: 100%; font-weight: 700; font-size: 18px; color: inherit; }
 .brand-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -235,3 +235,39 @@ input[type="text"], input[type="url"], input[type="number"], input[type="time"],
 .action-target { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 10px 0 20px; }
 .action-target.with-stagger { grid-template-columns: 1fr 140px; }
 .action-target .note, .action-target > p { grid-column: 1 / -1; }
+
+/* ---- S03 Music Assistant card (UX spec sections 2-4, 10). Appended so the rules above are unchanged. */
+.ma-switch { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; text-align: left; font-weight: 600; }
+.ma-switch .grow { min-width: 0; }
+.ma-track { position: relative; width: 52px; height: 32px; border-radius: 999px; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-strong); flex: none; transition: background .2s; }
+.ma-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 4px #0006; }
+.ma-switch[aria-checked="true"] .ma-track { background: linear-gradient(90deg, var(--c1), var(--c2)); box-shadow: none; }
+.ma-switch[aria-checked="true"] .ma-track::after { transform: translateX(20px); }
+.ma-sub { font-size: 13px; font-weight: 600; color: var(--muted); margin: 4px 2px 0; }
+.ma-map-row .field { margin-bottom: 0; }
+.ma-map-row select { background: var(--surface-2); }
+.ma-map-row > p { margin: 6px 2px 0; }
+.ma-status { border-top: 1px solid var(--line); padding-top: 12px; }
+.ma-head { display: flex; align-items: center; gap: 10px; margin: 0; font-weight: 700; }
+.ma-detail { margin: 4px 0 0 20px; }
+.ma-code { margin: 2px 0 0 20px; }
+.ma-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--muted); }
+.ma-dot.ok { background: var(--ok); }
+.ma-dot.warn { background: var(--c1); }
+.ma-dot.danger { background: var(--danger); }
+.ma-dot.busy { background: none; border: 2px solid var(--muted); border-top-color: transparent; width: 14px; height: 14px; animation: ma-spin 1s linear infinite; }
+@keyframes ma-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ma-dot.busy { animation: none; border-top-color: var(--muted); } .ma-track, .ma-track::after { transition: none; } }
+.ma-ok { color: var(--ok); font-weight: 600; margin: 0; }
+.ma-danger { color: var(--danger); font-weight: 600; margin: 0; }
+.ma-actions { gap: 8px; }
+.ma-actions .btn { flex: 1 1 140px; }
+.ma-card form > .btn { width: 100%; }
+.ma-card form > div > .btn { width: 100%; }
+.ma-card[aria-busy="true"] { cursor: progress; }
+.ma-card [aria-disabled="true"] { opacity: .7; cursor: progress; }
+.ma-card .hint { margin: 6px 2px 0; }
+.ma-card .field-error { margin: 6px 2px 0; }
+
+/* ---- S03 review fixes: the offline banner stays under the topbar (M1). --top-h is set from app.js. */
+#offline { position: sticky; top: var(--top-h, 72px); z-index: 4; }

@@ -12,7 +12,8 @@
 // data dir holding one v0.1-shaped LiteTunes unit, drives the UI with Playwright and writes
 //   <outDir>/snapshot.json   normalised innerHTML of #nav .topbar #view #mini #sheet per state
 //   <outDir>/<viewport>/<state>.png
-// Compare mode allows exactly one difference: the "Add another LiteTunes" button in Settings (design S02 section 5).
+// Compare mode allows exactly two differences, both in Settings: the "Add another LiteTunes" button (design S02 section 5)
+// and the Music Assistant card, the element carrying data-card="ma" (design S03 section 7).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -158,6 +159,26 @@ function stripAllowed(lines) {
   return { hits, lines: pretty(out) };
 }
 
+// Remove the one permitted S03 addition: the Music Assistant card (an element with data-card="ma", balanced
+// against nested tags of the same name). Returns the number of cards removed and the remaining lines.
+function stripMaCard(lines) {
+  let s = lines.join('');
+  const open = /<(\w+)\b[^>]*\bdata-card="ma"[^>]*>/;
+  let hits = 0;
+  for (let m = s.match(open); m; m = s.match(open)) {
+    const tag = m[1]; const start = m.index;
+    const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'g');
+    re.lastIndex = start; let depth = 0; let end = -1;
+    for (let t = re.exec(s); t; t = re.exec(s)) {
+      depth += t[1] ? -1 : 1;
+      if (depth === 0) { end = re.lastIndex; break; }
+    }
+    if (end < 0) break;
+    s = s.slice(0, start) + s.slice(end); hits++;
+  }
+  return { hits, lines: pretty(s) };
+}
+
 function diffLines(a, b) { // simple LCS-free diff: first/last mismatch window, enough for review
   const out = [];
   let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
@@ -170,7 +191,7 @@ function diffLines(a, b) { // simple LCS-free diff: first/last mismatch window, 
 }
 
 export function compareSnapshots(A, B) {
-  const problems = []; let allowed = 0;
+  const problems = []; let allowed = 0; let allowedMa = 0;
   for (const vp of new Set([...Object.keys(A.viewports), ...Object.keys(B.viewports)])) {
     const sa = A.viewports[vp]; const sb = B.viewports[vp];
     if (!sa || !sb) { problems.push(`${vp}: viewport missing in one snapshot`); continue; }
@@ -187,18 +208,23 @@ export function compareSnapshots(A, B) {
           if (s.hits === 1) { lb = s.lines; allowed++; }
           else if (s.hits > 1) problems.push(`${vp}/${id}/view: "${ALLOWED_TEXT}" appears ${s.hits} times, expected exactly once`);
         }
+        if (id === 'settings' && region === 'view') {
+          const m = stripMaCard(lb);
+          if (m.hits === 1) { lb = m.lines; allowedMa++; }
+          else if (m.hits > 1) problems.push(`${vp}/${id}/view: data-card="ma" appears ${m.hits} times, expected exactly once`);
+        }
         const d = diffLines(la, lb);
         if (d.length || ra.hidden !== rb.hidden) problems.push(`${vp}/${id}/${region}${ra.hidden !== rb.hidden ? ` (hidden ${ra.hidden} -> ${rb.hidden})` : ''}\n${d.slice(0, 40).map((l) => '    ' + l).join('\n')}`);
       }
     }
   }
-  return { problems, allowed };
+  return { problems, allowed, allowedMa };
 }
 
 function compareDirs(dirA, dirB) {
   const A = JSON.parse(fs.readFileSync(path.join(dirA, 'snapshot.json'), 'utf8'));
   const B = JSON.parse(fs.readFileSync(path.join(dirB, 'snapshot.json'), 'utf8'));
-  const { problems, allowed } = compareSnapshots(A, B);
+  const { problems, allowed, allowedMa } = compareSnapshots(A, B);
   // Screenshots are informational only: the permitted Settings button, fonts and animation may differ.
   const shots = [];
   for (const vp of Object.keys(A.viewports)) for (const id of Object.keys(A.viewports[vp])) {
@@ -206,10 +232,10 @@ function compareDirs(dirA, dirB) {
     if (f(dirA) !== f(dirB)) shots.push(`${vp}/${id}.png`);
   }
   console.log(`A: ${A.ref}   B: ${B.ref}`);
-  console.log(`states compared: ${Object.values(A.viewports).reduce((n, v) => n + Object.keys(v).length, 0)}; permitted "${ALLOWED_TEXT}" additions seen: ${allowed}`);
+  console.log(`states compared: ${Object.values(A.viewports).reduce((n, v) => n + Object.keys(v).length, 0)}; permitted "${ALLOWED_TEXT}" additions seen: ${allowed}; permitted Music Assistant card additions seen: ${allowedMa}`);
   if (shots.length) console.log(`screenshots that differ byte-wise (informational): ${shots.join(', ')}`);
   if (problems.length) { console.log(`\nFAIL: ${problems.length} unexpected difference(s)\n${problems.join('\n')}`); return 1; }
-  console.log('\nPASS: DOM identical' + (allowed ? ' apart from the permitted Settings button' : ''));
+  console.log('\nPASS: DOM identical' + (allowed || allowedMa ? ' apart from the permitted Settings additions (Add button, Music Assistant card)' : ''));
   return 0;
 }
 

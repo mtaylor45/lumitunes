@@ -116,6 +116,14 @@ Acceptance criteria: roadmap A6, using the mock. Soft human checks: real MA with
 Premium, Apple Music, and whether the pinned MA has a Pandora provider. Record the Pandora
 result in ROADMAP.md.
 
+Carried from S03: verify every ⚠ Music Assistant name in `src/ma/protocol.js` against the real
+server first (human check). Keep the open player picker from being rebuilt by /ws updates
+(`render.js` excludes `data-ma-map` from the typing guard). Bound scene-validation work by total
+visited steps, not only depth. Reject pending MA requests on `reconnectNow()` and on a `ws.send`
+throw. Serialize `MaService#restart`. Browser-check the "No match found" and too-old states
+(the mock needs a no-match and an old-version demo option). Investigate two rare flakes seen
+once in S03: "experimental PCM output streams audio over TCP" and "scenes run multi-step actions".
+
 ## S05 · Seasonal I: props, layouts, season profiles (data and API)
 
 Roadmap: B2 (model). Goal: one switch changes the season.

@@ -86,13 +86,7 @@ export function buildRoutes(hub) {
     // Light & device: v0.1 routes act on the default unit, /api/devices/:deviceId/... on the named one.
     ...lightRoutes('/api', () => hub.defaultUnit),
     ...lightRoutes('/api/devices/:deviceId', (p) => hub.unit(p.deviceId)),
-    'PUT /api/settings': async (_, b) => {
-      if (b.defaultDevice !== undefined) await hub.setDefaultUnit(String(b.defaultDevice));
-      if (b.device) hub.reconfigureDevice(b.device);
-      if (b.publicBaseUrl !== undefined) store.data.publicBaseUrl = String(b.publicBaseUrl);
-      if (b.showGpio !== undefined) store.data.showGpio = !!b.showGpio;
-      store.save(); hub.changed(); return hub.state().settings;
-    },
+    'PUT /api/settings': (_, b) => hub.applySettings(b),
 
     // Devices, groups, ad-hoc actions
     'GET /api/devices': () => [...hub.units.values()].map((u) => hub.snapshotUnit(u)),
@@ -113,6 +107,13 @@ export function buildRoutes(hub) {
       }
       await hub.runActions(b.actions);
     },
+
+    // Music Assistant
+    'GET /api/ma/status': () => hub.ma.snapshot(),
+    'PUT /api/ma/settings': (_, b) => hub.ma.applySettings(b),
+    'POST /api/ma/test': (_, b) => hub.ma.test(b),
+    'POST /api/ma/reconnect': () => hub.ma.reconnect(),
+    'PUT /api/ma/mapping/:deviceId': (p, b) => hub.ma.setMapping(p.deviceId, b?.playerId),
 
     // Music
     'POST /api/outputs/discover': () => { hub.refreshDevices().catch(() => {}); },
@@ -190,7 +191,9 @@ export async function createServer({ port = 8080, dataDir = './data', musicDir =
       throw new HttpError(404, 'not found');
     } catch (e) {
       const status = e.status || (e instanceof RangeError ? 400 : 500);
-      if (!res.headersSent) send(res, status, { error: e.message });
+      const code = typeof e.code === 'string' && /^MA_[A-Z_]+$/.test(e.code) ? e.code
+        : ({ 400: 'BAD_REQUEST', 401: 'UNAUTHORIZED', 404: 'NOT_FOUND', 409: 'CONFLICT', 413: 'TOO_LARGE' }[status] ?? (status >= 500 ? 'INTERNAL' : 'BAD_REQUEST'));
+      if (!res.headersSent) send(res, status, { error: e.message, code });
     }
   });
 
@@ -210,7 +213,16 @@ export async function createServer({ port = 8080, dataDir = './data', musicDir =
   hub.start();
   return {
     hub, server, port: server.address().port,
-    async close() { hub.dispose(); store.flush(); wss.close(); await new Promise((r) => server.close(r)); },
+    async close() {
+      hub.dispose(); // also stops hub.ma
+      store.flush();
+      for (const c of wss.clients) c.terminate();
+      wss.close();
+      let timer;
+      const force = new Promise((r) => { timer = setTimeout(() => { server.closeAllConnections?.(); r(); }, 3000); timer.unref?.(); });
+      await Promise.race([new Promise((r) => { server.close(r); server.closeIdleConnections?.(); }), force]);
+      clearTimeout(timer);
+    },
   };
 }
 
@@ -231,7 +243,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`Migrated data from schema ${app.hub.store.migratedFrom} to ${CURRENT_SCHEMA_VERSION}`);
   }
   console.log(`Lumitunes listening on http://0.0.0.0:${app.port} (renderers will fetch media from ${app.hub.baseUrl()})`);
-  const shutdown = async () => { await app.close(); process.exit(0); };
+  const shutdown = async () => {
+    setTimeout(() => process.exit(0), 3500).unref();
+    await app.close().catch(() => {});
+    process.exit(0);
+  };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 }

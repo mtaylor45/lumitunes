@@ -28,3 +28,11 @@ decisions. Sprints add to this list as they close. Tick an item when it's done a
   (±20 ms); treat it as unproven on hardware. Sprints must not depend on this check.
 - [ ] **Unreachable unit (one unit is enough):** unplug the unit and confirm the device shows
   "Not responding" and a command reports the failure (the simulator can't produce this state).
+
+## Added by S03
+
+- [ ] **Music Assistant names (before S04 relies on them):** connect to your real MA server and
+  confirm every ⚠ item in `src/ma/protocol.js` (endpoint, server-info, auth, `players/all`,
+  player events, minimum version). Only that file and the mock defaults should need changes.
+- [ ] **Token path:** note where MA's UI creates a long-lived token, so the README and the card
+  hint can name it.

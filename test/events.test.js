@@ -12,7 +12,7 @@ import { commands } from '../src/device/commands.js';
 const eventsModule = await import('../src/events.js').catch((e) => ({ loadError: e }));
 const NAMES = {
   TRACK_CHANGED: 'track-changed', CUE_FIRED: 'cue-fired', TRIGGER: 'trigger',
-  DEVICE_ERROR: 'device-error', STATE_CHANGED: 'state-changed',
+  DEVICE_ERROR: 'device-error', STATE_CHANGED: 'state-changed', MA_STATUS: 'ma-status',
 };
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -432,15 +432,241 @@
     {
       "id": "S03",
       "title": "Music Assistant I: client, mock, settings",
-      "status": "pending",
+      "status": "done",
       "hardStop": false,
-      "startedAt": null,
-      "completedAt": null,
-      "baseCommit": null,
-      "pr": null,
-      "agentDispatches": 0,
-      "modelLog": [],
-      "usageLog": []
+      "startedAt": "2026-12-03T10:48:22Z",
+      "completedAt": "2026-12-03T11:50:39Z",
+      "baseCommit": "be7943b848dc820f4fc112d612e178b005b7938b",
+      "pr": 6,
+      "agentDispatches": [
+        {
+          "agent": "lt-architect",
+          "task": "design",
+          "at": "2026-12-03T10:48:22Z"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T1-T3 MA mock+client/integration tests",
+          "at": "2026-12-03T10:53:53Z"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T4-T5 validation, store, render-check tests",
+          "at": "2026-12-03T10:53:53Z"
+        },
+        {
+          "agent": "lt-ux-designer",
+          "task": "U1 MA copy",
+          "at": "2026-12-03T10:53:53Z"
+        },
+        {
+          "agent": "lt-cicd-engineer",
+          "task": "C1 compose/README/CHANGELOG",
+          "at": "2026-12-03T10:53:53Z"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B1-B5",
+          "at": "2026-12-03T11:05:55Z"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "F1-F2",
+          "at": "2026-12-03T11:13:55Z"
+        },
+        {
+          "agent": "lt-ux-designer",
+          "task": "U2",
+          "at": "2026-12-03T11:25:27Z"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "UX fixes H2,K1-K3 (resumed)",
+          "at": "2026-12-03T11:46:35Z"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "UX fixes H1,H3,M1,M2,L1,K4 (resumed)",
+          "at": "2026-12-03T11:46:35Z"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "gate",
+          "at": "2026-12-03T11:46:35Z"
+        }
+      ],
+      "modelLog": [
+        {
+          "agent": "lt-architect",
+          "task": "design",
+          "planned": "opus",
+          "chosen": "opus",
+          "reason": "normal; planned"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T1-T3 MA mock+client/integration tests",
+          "planned": "sonnet",
+          "chosen": "opus",
+          "reason": "T2 marked high complexity"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T4-T5 validation, store, render-check tests",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "planned"
+        },
+        {
+          "agent": "lt-ux-designer",
+          "task": "U1 MA copy",
+          "planned": "haiku",
+          "chosen": "haiku",
+          "reason": "planned"
+        },
+        {
+          "agent": "lt-cicd-engineer",
+          "task": "C1 compose/README/CHANGELOG",
+          "planned": "haiku",
+          "chosen": "haiku",
+          "reason": "planned"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B1-B5",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "B2 high -> opus, conserve -> sonnet"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "F1-F2",
+          "planned": "sonnet",
+          "chosen": "haiku",
+          "reason": "conserve"
+        },
+        {
+          "agent": "lt-ux-designer",
+          "task": "U2",
+          "planned": "haiku",
+          "chosen": "haiku",
+          "reason": "conserve; already lowest tier"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "UX fixes H2,K1-K3 (resumed)",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "resumed same agent"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "UX fixes H1,H3,M1,M2,L1,K4 (resumed)",
+          "planned": "sonnet",
+          "chosen": "haiku",
+          "reason": "resumed same agent; conserve"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "gate",
+          "planned": "opus",
+          "chosen": "sonnet",
+          "reason": "conserve; reviewer floor sonnet"
+        }
+      ],
+      "usageLog": [
+        {
+          "at": "2026-12-03T10:48:22Z",
+          "gate": "sprint-start",
+          "signals": {
+            "rateLimit": "allowed five_hour",
+            "overage": false,
+            "contextPct": 40,
+            "costUsd": 29.67,
+            "budgetMode": "normal"
+          },
+          "mode": "normal",
+          "note": "maxSprintsPerSession reached; owner explicitly asked to start S03"
+        },
+        {
+          "at": "2026-12-03T10:53:53Z",
+          "gate": "wave1 (T1-3,T4-5,U1,C1)",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 42,
+            "costUsd": 31.33
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-03T11:01:01Z",
+          "gate": "before backend",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day, resets 2026-12-09T20:00:00Z",
+            "contextPct": 46,
+            "costUsd": 34.41
+          },
+          "mode": "conserve",
+          "note": "one agent at a time; tiers down one"
+        },
+        {
+          "at": "2026-12-03T11:05:55Z",
+          "gate": "lt-backend-dev B1-B5",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 48,
+            "costUsd": 35.78
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-03T11:13:55Z",
+          "gate": "lt-frontend-dev F1-F2",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 50,
+            "costUsd": 36.78
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-03T11:25:27Z",
+          "gate": "lt-ux-designer U2",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 52,
+            "costUsd": 37.65
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-03T11:46:35Z",
+          "gate": "lt-reviewer",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 55,
+            "costUsd": 39.13
+          },
+          "mode": "conserve"
+        }
+      ],
+      "decisions": [
+        "Grouped the design's 15 tasks into 10 dispatches to stay inside maxAgentsPerSprint 14.",
+        "UI word is 'Reconnect' (design said 'Retry now').",
+        "Test connection works with MA switched off; MA_DISABLED only from Reconnect while off.",
+        "MA_PROTOCOL: retry, but go to failed after 3 consecutive protocol errors (a non-MA service at the URL must not retry forever).",
+        "No MA status on Home in S03; S04 may add a chip.",
+        "A13 staggerMs test compared against 0 scenes but the data file gets defaults; fixed to compare with the pre-POST list (same strictness).",
+        "Changing the MA URL without a token clears the saved token; Test uses the saved token only for the saved URL.",
+        "Editing a v0.1 scene/schedule with an invalid action now returns 400 until fixed; non-string publicBaseUrl is 400 (was coerced). Accepted as hardening, noted in CHANGELOG."
+      ],
+      "reviews": [
+        {
+          "at": "2026-12-03T11:50:39Z",
+          "verdict": "PASS",
+          "notes": "Medium finding (saved token could be sent to another host via /api/ma/test or a URL change) and null-body 500 fixed by orchestrator with tests; other lows carried to S04."
+        }
+      ]
     },
     {
       "id": "S04",

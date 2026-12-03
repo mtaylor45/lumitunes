@@ -145,6 +145,7 @@ const V01_STATE_KEYS = [
   'stations', 'scenes', 'schedules', 'sleepTimer', 'library', 'traffic', 'settings',
 ];
 const S02_STATE_KEYS = [...V01_STATE_KEYS, 'devices', 'defaultDevice', 'groups'];
+const S03_STATE_KEYS = [...S02_STATE_KEYS, 'ma']; // S03 appends `ma` after `groups` (design section 4)
 const V01_DEVICE_KEYS = ['name', 'host', 'port', 'localPort', 'tcpPort'];
 
 test('/ws frames keep the v0.1 shape and broadcast after a state change', async (t) => {
@@ -165,7 +166,7 @@ test('/ws frames keep the v0.1 shape and broadcast after a state change', async 
   assert.ok(await until(() => frames.length >= 1, 3000), 'connect frame arrived');
   assert.deepEqual(Object.keys(frames[0]), ['type', 'state']);
   assert.equal(frames[0].type, 'state');
-  assert.deepEqual(Object.keys(frames[0].state), S02_STATE_KEYS);
+  assert.deepEqual(Object.keys(frames[0].state), S03_STATE_KEYS);
   assert.equal('schemaVersion' in frames[0].state, false);
 
   const before = frames.length;
@@ -177,10 +178,10 @@ test('/ws frames keep the v0.1 shape and broadcast after a state change', async 
   const bcast = frames.slice(before).find((f) => f.state?.light?.on === true);
   assert.deepEqual(Object.keys(bcast), ['type', 'state']);
   assert.equal(bcast.type, 'state');
-  assert.deepEqual(Object.keys(bcast.state), S02_STATE_KEYS);
+  assert.deepEqual(Object.keys(bcast.state), S03_STATE_KEYS);
 
   const rest = await (await fetch(`http://127.0.0.1:${app.port}/api/state`)).json();
-  assert.deepEqual(Object.keys(rest), S02_STATE_KEYS);
+  assert.deepEqual(Object.keys(rest), S03_STATE_KEYS);
   assert.deepEqual(Object.keys(rest).slice(0, V01_STATE_KEYS.length), V01_STATE_KEYS, 'v0.1 keys keep their order');
 
   // `device` keeps exactly its v0.1 fields: no id, effects or relays leak in.
@@ -271,7 +272,7 @@ test('v0.1 routes with two units act only on the default unit', async (t) => {
   assert.deepEqual(main.traffic, []);
   assert.equal(main.effects[2].name, 'Effect 3');
   assert.equal(main.relays[2].name, 'Socket 3');
-  assert.deepEqual(Object.keys(after), S02_STATE_KEYS);
+  assert.deepEqual(Object.keys(after), S03_STATE_KEYS);
   assert.deepEqual(Object.keys(after.device), V01_DEVICE_KEYS);
 });
 

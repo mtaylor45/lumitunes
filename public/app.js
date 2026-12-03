@@ -1,11 +1,12 @@
 // Lumitunes web UI — no build step, plain ES modules. Entry point: the only module that touches the DOM at load time.
 import { $, fmt, S, setState, ui, token, initToken, player, livePos, pct, route } from './js/core.js';
-import { actions, forms, render, renderView, closeSheet, openSheet } from './js/render.js';
+import { actions, forms, render, renderView, closeSheet, openSheet, trapFocus } from './js/render.js';
 import './js/views/home.js';
 import './js/views/light.js';
 import { loadLibrary, handleInput as musicInput, handleChange as musicChange } from './js/views/music.js';
 import { handleInput as routinesInput, handleChange as routinesChange } from './js/views/routines.js';
-import { handleChange as settingsChange } from './js/views/settings.js';
+import { handleChange as settingsChange, handleInput as settingsInput } from './js/views/settings.js';
+import { tickMa } from './js/views/ma.js';
 import { handleField, handleBlur, handleToggle } from './js/views/devices.js';
 
 initToken();
@@ -20,20 +21,33 @@ function connect() {
     if (S.library.scannedAt !== prevLib) loadLibrary();
     render();
   };
-  ws.onopen = () => { $('#conn').className = 'conn on'; $('#conn').title = 'Connected'; showOffline(false); };
-  ws.onclose = () => { $('#conn').className = 'conn'; $('#conn').title = 'Reconnecting…'; showOffline(true); setTimeout(connect, 1500); };
+  ws.onopen = () => { $('#conn').className = 'conn on'; $('#conn').title = 'Connected'; showOffline(false); setOnline(true); };
+  ws.onclose = () => { $('#conn').className = 'conn'; $('#conn').title = 'Reconnecting…'; showOffline(true); setOnline(false); setTimeout(connect, 1500); };
 }
 
-// The banner appears only after 3 seconds offline, so a quick reconnect does not flash it.
-let offlineT;
+// The banner appears only after 3 seconds offline, so a quick reconnect does not flash it. One timer per outage:
+// each failed retry calls this again, and must not restart the timer.
+let offlineT = null;
 function showOffline(off) {
-  clearTimeout(offlineT);
-  if (!off) { $('#offline').hidden = true; return; }
-  offlineT = setTimeout(() => { $('#offline').hidden = false; }, 3000);
+  const note = $('#offline');
+  if (!off) { clearTimeout(offlineT); offlineT = null; note.hidden = true; return; }
+  if (offlineT || !note.hidden) return;
+  offlineT = setTimeout(() => { offlineT = null; placeBanner(); note.hidden = false; }, 3000);
+}
+// The banner sticks just under the topbar; its offset is the measured topbar height, not a constant.
+function placeBanner() { document.documentElement.style.setProperty('--top-h', `${$('.topbar').offsetHeight}px`); }
+window.addEventListener('resize', placeBanner);
+
+// Views read ui.online to disable the controls that need the server. Re-render only when it changes.
+function setOnline(on) {
+  if (ui.online === on) return;
+  ui.online = on;
+  render();
 }
 
 setInterval(() => {
   if (!S) return;
+  tickMa();
   const p = player();
   if (p.status !== 'playing' || ui.interacting) return;
   const pos = livePos();
@@ -56,6 +70,7 @@ document.addEventListener('click', async (ev) => {
 
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && ui.sheet) closeSheet();
+  trapFocus(ev);
   if (ev.key === ' ' && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement?.tagName)) { ev.preventDefault(); actions.toggle(); }
 });
 
@@ -67,6 +82,7 @@ document.addEventListener('input', (ev) => {
   if (el.type === 'range') el.style.setProperty('--p', `${pct(el.value, el.max)}%`);
   musicInput(el);
   routinesInput(el);
+  settingsInput(el);
   handleField(el);
 });
 document.addEventListener('change', async (ev) => {
