@@ -525,6 +525,17 @@
             "costUsd": 31.33
           },
           "mode": "normal"
+        },
+        {
+          "at": "2026-12-03T11:01:01Z",
+          "gate": "before backend",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day, resets 2026-12-07T...",
+            "contextPct": 46,
+            "costUsd": 34.41
+          },
+          "mode": "conserve",
+          "note": "one agent at a time; tiers down one"
         }
       ],
       "decisions": [
