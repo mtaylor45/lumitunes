@@ -468,6 +468,11 @@
           "agent": "lt-backend-dev",
           "task": "B1-B5",
           "at": "2026-12-03T11:05:55Z"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "F1-F2",
+          "at": "2026-12-03T11:13:55Z"
         }
       ],
       "modelLog": [
@@ -512,6 +517,13 @@
           "planned": "sonnet",
           "chosen": "sonnet",
           "reason": "B2 high -> opus, conserve -> sonnet"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "F1-F2",
+          "planned": "sonnet",
+          "chosen": "haiku",
+          "reason": "conserve"
         }
       ],
       "usageLog": [
@@ -558,6 +570,16 @@
             "costUsd": 35.78
           },
           "mode": "conserve"
+        },
+        {
+          "at": "2026-12-03T11:13:55Z",
+          "gate": "lt-frontend-dev F1-F2",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 50,
+            "costUsd": 36.78
+          },
+          "mode": "conserve"
         }
       ],
       "decisions": [
@@ -565,7 +587,8 @@
         "UI word is 'Reconnect' (design said 'Retry now').",
         "Test connection works with MA switched off; MA_DISABLED only from Reconnect while off.",
         "MA_PROTOCOL: retry, but go to failed after 3 consecutive protocol errors (a non-MA service at the URL must not retry forever).",
-        "No MA status on Home in S03; S04 may add a chip."
+        "No MA status on Home in S03; S04 may add a chip.",
+        "A13 staggerMs test compared against 0 scenes but the data file gets defaults; fixed to compare with the pre-POST list (same strictness)."
       ],
       "reviews": []
     },
