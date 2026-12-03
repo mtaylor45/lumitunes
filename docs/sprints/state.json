@@ -1,7 +1,7 @@
 {
   "round": 1,
   "roadmap": "docs/ROADMAP.md",
-  "pausedReason": "5-hour plan limit hit during S04 U2 (UX review); resets 2026-12-03T15:40:00Z. Resume: SendMessage the U2 agent to finish, then reviewer gate and close S04.",
+  "pausedReason": null,
   "sprints": [
     {
       "id": "S01",
@@ -812,6 +812,15 @@
             "rateLimit": "rejected five_hour (HTTP 429), resets 15:40Z"
           },
           "mode": "paused"
+        },
+        {
+          "at": "2026-12-03T17:53:55Z",
+          "gate": "resume U2",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day (5-hour reset passed)",
+            "contextPct": 74
+          },
+          "mode": "conserve"
         }
       ],
       "decisions": [
