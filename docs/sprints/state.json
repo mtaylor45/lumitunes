@@ -478,6 +478,21 @@
           "agent": "lt-ux-designer",
           "task": "U2",
           "at": "2026-12-03T11:25:27Z"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "UX fixes H2,K1-K3 (resumed)",
+          "at": "2026-12-03T11:46:35Z"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "UX fixes H1,H3,M1,M2,L1,K4 (resumed)",
+          "at": "2026-12-03T11:46:35Z"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "gate",
+          "at": "2026-12-03T11:46:35Z"
         }
       ],
       "modelLog": [
@@ -536,6 +551,27 @@
           "planned": "haiku",
           "chosen": "haiku",
           "reason": "conserve; already lowest tier"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "UX fixes H2,K1-K3 (resumed)",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "resumed same agent"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "UX fixes H1,H3,M1,M2,L1,K4 (resumed)",
+          "planned": "sonnet",
+          "chosen": "haiku",
+          "reason": "resumed same agent; conserve"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "gate",
+          "planned": "opus",
+          "chosen": "sonnet",
+          "reason": "conserve; reviewer floor sonnet"
         }
       ],
       "usageLog": [
@@ -600,6 +636,16 @@
             "rateLimit": "allowed_warning seven_day",
             "contextPct": 52,
             "costUsd": 37.65
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-03T11:46:35Z",
+          "gate": "lt-reviewer",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 55,
+            "costUsd": 39.13
           },
           "mode": "conserve"
         }
