@@ -1,10 +1,7 @@
 // Music view: now playing, library, sources, radio, queue, output sheet.
-import { esc, fmt, S, ui, api, post, toast, route, player, livePos, pct, modeIcon, modeNext, modeLabel, thumb } from '../core.js';
+import { $, esc, fmt, S, ui, api, post, toast, route, player, livePos, pct, modeIcon, modeNext, modeLabel, thumb } from '../core.js';
 import { icon } from '../icons.js';
 import { registerView, registerSheet, registerActions, registerForm, actions, renderView, closeSheet } from '../render.js';
-
-// Local alias of core's $ (the shared one is not imported so that top-level scans stay simple).
-const $ = (sel, el = document) => el.querySelector(sel);
 
 function nowPlaying() {
   const p = player();

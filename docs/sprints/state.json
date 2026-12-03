@@ -185,12 +185,12 @@
     {
       "id": "S02",
       "title": "Foundations II: multi-unit registry, groups, front-end modules",
-      "status": "in_progress",
+      "status": "done",
       "hardStop": false,
       "startedAt": "2026-12-02T12:41:43Z",
-      "completedAt": null,
+      "completedAt": "2026-12-03T10:20:10Z",
       "baseCommit": "9e0775029cd8fc262f80c9e20d02790c877d8785",
-      "pr": null,
+      "pr": 4,
       "agentDispatches": 9,
       "modelLog": [
         {
@@ -255,6 +255,34 @@
           "planned": "sonnet",
           "chosen": "haiku",
           "reason": "conserve: one tier down; escalate to sonnet if it fails tests twice"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "F2 resume",
+          "planned": "sonnet",
+          "chosen": "haiku",
+          "reason": "conserve at dispatch; resumed same agent after limit reset"
+        },
+        {
+          "agent": "lt-cicd-engineer",
+          "task": "C1",
+          "planned": "haiku",
+          "chosen": "haiku",
+          "reason": "normal; planned"
+        },
+        {
+          "agent": "lt-ux-designer",
+          "task": "U2",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "normal; planned"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "gate",
+          "planned": "opus",
+          "chosen": "opus",
+          "reason": "normal; planned"
         }
       ],
       "usageLog": [
@@ -331,6 +359,18 @@
             "costUsd": 22.52
           },
           "mode": "conserve"
+        },
+        {
+          "at": "2026-12-03T09:57:15Z",
+          "gate": "resume-F2",
+          "signals": {
+            "rateLimit": "allowed five_hour",
+            "overage": false,
+            "contextPct": 92,
+            "budgetMode": "normal"
+          },
+          "mode": "normal",
+          "note": "F2 and T2+T4 were cut off by the 5-hour limit on 2026-12-02; resuming F2 by SendMessage. Context >70%: end session after S02."
         }
       ],
       "decisions": [
@@ -378,6 +418,14 @@
           "at": "2026-12-02T12:55:24Z",
           "what": "Fixed test scanner bug in test/frontend.test.js (template ${} closing brace; import/export specifier lists) with a self-check test",
           "why": "F1 had worked around it in app code; F2 to undo those workarounds"
+        },
+        "Node 20 local run not available in this session (npx node@20 denied); CI matrix covers Node 20."
+      ],
+      "reviews": [
+        {
+          "at": "2026-12-03T10:20:10Z",
+          "verdict": "PASS",
+          "notes": "2 medium fixed by orchestrator (v0.1 blank name 400; disposed unit socket revived); rest carried to S03"
         }
       ]
     },

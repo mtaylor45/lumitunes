@@ -20,3 +20,10 @@ decisions. Sprints add to this list as they close. Tick an item when it's done a
 - [ ] **Optional:** if you have a data file from the pre-release *Lumitune* build
   (`lumitune.json`), add a copy to `test/fixtures/store/` to replace the hand-made legacy
   fixture.
+
+## Added by S02
+
+- [ ] **Two real units:** add a second LiteTunes, build a group with a 150 ms stagger and check
+  that the chase looks even outdoors (the sim proves timing to ±20 ms, not the hardware).
+- [ ] **Unreachable unit:** unplug one unit and confirm the "Not responding" row and the
+  partial-failure toast (the simulator can't produce this state).

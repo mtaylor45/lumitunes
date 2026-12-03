@@ -13,11 +13,32 @@ All notable changes to this project are documented here. The format follows
 - An internal event bus with `state-changed`, `track-changed` and `device-error` events.
   `cue-fired` and `trigger` are reserved for later use.
 - A timestamped command recorder in the simulator, for timing tests.
+- Multiple LiteTunes units. Register several units, each with its own address, ports, effect
+  names and socket names, and choose a default unit.
+- Groups of units with staggered fan-out. A group effect or power change fires on every member,
+  with a per-member offset (`offsetMs`) or a `staggerMs` on the action.
+- `/api/devices` (list, create) and `/api/devices/:deviceId` (read, update, delete), plus
+  per-unit light, relay, GPIO, raw and effect routes under `/api/devices/:deviceId/...`.
+- `/api/groups` (list, create, update, delete) for group management.
+- `POST /api/actions` runs ad-hoc actions. The `device` field on an action takes a unit id, a
+  group id or `"*"` (all units).
+- A device switcher and group editor in the web app. With a single unit, the UI looks as it did.
+- The demo compose profile starts a second simulated unit (`simulator-2`, ports 58999/58998/49153).
+- v0.1 API compatibility: the existing `/api/light/*`, `/api/relays/*`, `/api/gpio`, `/api/raw`
+  and `/api/state` routes are unchanged and act on the default unit.
 
 ### Changed
 
 - A corrupt, unreadable or newer-version data file now stops startup with a clear error
   (exit 1) instead of being silently replaced with defaults.
+- Data file schema 2. The single `device` block becomes a `devices` list with a
+  `defaultDevice`, and `groups` is added. Existing v1 files migrate automatically on first start.
+  The original is kept as `lumitunes.json.v1.bak`.
+- v0.1 `PUT /api/settings` validates the device. An invalid device returns 400, and a host and
+  port that clash with another unit return 409.
+- Device name slugs get an automatic numeric suffix on collision (`roof`, `roof-2`, …).
+- A failed group or `*` effect reports `Effect failed on <unit>: …`, naming each unit that failed.
+- The web app is split into ES modules under `public/js/`. Behaviour is unchanged.
 
 ### Fixed
 

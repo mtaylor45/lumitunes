@@ -2,9 +2,10 @@
 import { esc, S, api, post, toast } from '../core.js';
 import { icon } from '../icons.js';
 import { registerView, registerActions, registerForm } from '../render.js';
+import { multi } from '../target.js';
+import { devicesCard } from './devices.js';
 
-function viewSettings() {
-  const d = S.device;
+function deviceCard(d) {
   return `<h2>Device</h2>
     <form class="card stack" data-form="device">
       <label class="field"><span>Name</span><input type="text" name="name" value="${esc(d.name)}"></label>
@@ -16,7 +17,13 @@ function viewSettings() {
       </div>
       <p class="note">Default is <b>10.10.10.254</b>, the address the speaker uses for its own WiFi network. The server running Lumitunes has to be able to reach it: join that network, or bridge the speaker to your home WiFi.</p>
       <button class="btn primary" type="submit">Save</button>
-    </form>
+      <button type="button" class="btn block" data-act="addDevice" style="margin-top:12px">${icon('plus')} Add another LiteTunes</button>
+    </form>`;
+}
+
+function viewSettings() {
+  const d = S.device;
+  return `${multi() ? devicesCard() : deviceCard(d)}
     <h2>Sockets</h2>
     <div class="card stack">${S.relays.map((r) => `<div class="row"><input type="text" value="${esc(r.name)}" data-relay-name="${r.ch}" aria-label="Socket ${r.ch} name">
       <button class="switch" role="switch" aria-checked="${r.enabled}" aria-label="Show socket ${r.ch}" data-act="relayEnabled" data-ch="${r.ch}"></button></div>`).join('')}</div>

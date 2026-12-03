@@ -84,6 +84,15 @@ Acceptance criteria: connect, auth failure, version too old, and reconnect after
 against the mock. The token never appears in `/api/state`. Soft human check: connect to a real MA
 server and confirm the command names.
 
+Carried from S02 (fold into S03 where it touches settings, otherwise the next sprint with
+frontend work): Settings > Sockets and Advanced device selects for multi-unit; sheet focus trap;
+an in-`npm test` single-unit render check (design S02 §6 T5); per-unit sleep timers (a timer set
+on one device currently cancels another's); partial-failure toast should name every failed unit
+and the real action; validate routine `staggerMs` on save; report a group with no remaining
+members instead of a silent no-op; 400 (not 500) for a bad relay channel or effect in
+`/api/actions`; a recursion guard in `runActions`; avoid half-applying multi-field
+`PUT /api/settings`; U2 low findings in `docs/sprints/ux/S02-review.md`.
+
 ## S04 · Music Assistant II: playback, output ownership, search
 
 Roadmap: A3, A4.3–A4.6, A4.9. Goal: Spotify and others on the LiteTunes through MA, without

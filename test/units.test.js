@@ -189,6 +189,17 @@ function stubClient(unit, { fail = null } = {}) {
   return sent;
 }
 
+test('fanOut: a unit disposed before its offset fires is skipped, not sent to', async (t) => {
+  const tick = fakeClock(t);
+  const fired = [];
+  const targets = targetsOf([['a', 0], ['b', 150]]);
+  const p = mod().fanOut(targets, async (u) => { fired.push(u.id); }, { timers: new Set() });
+  targets[1].unit.disposed = true; // removed between t0 and its 150 ms offset
+  await tick(200);
+  await p;
+  assert.deepEqual(fired, ['a']);
+});
+
 test('Unit: holds a live config ref and its own client', (t) => {
   const { Unit } = mod();
   const cfg = unitConfig();
@@ -358,4 +369,20 @@ test('Hub registry: unit(id) 404s; removeUnit refuses the default (409) and drop
   assert.equal(hub.defaultUnit.id, 'main');
   assert.equal(hub.client, hub.defaultUnit.client, 'compatibility getter: hub.client is the default unit\'s client');
   assert.equal(hub.light, hub.defaultUnit.light, 'compatibility getter: hub.light is the default unit\'s light');
+});
+
+test('Hub: v0.1 reconfigureDevice with a blank name keeps the current name and applies the rest', async (t) => {
+  const hub = makeHub(t);
+  const before = hub.defaultUnit.config.name;
+  await hub.reconfigureDevice({ name: '  ', host: '10.0.0.9' });
+  assert.equal(hub.defaultUnit.config.name, before);
+  assert.equal(hub.defaultUnit.config.host, '10.0.0.9');
+  await rejectsWithStatus(() => hub.updateUnit(hub.defaultUnit.id, { name: '' }), [400], 'the v1 route still requires a name');
+});
+
+test('Unit: dispose() marks the unit disposed', (t) => {
+  const hub = makeHub(t);
+  const u = hub.defaultUnit;
+  u.dispose();
+  assert.equal(u.disposed, true);
 });

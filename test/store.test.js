@@ -384,6 +384,9 @@ test('refuses a file from a newer Lumitunes with STORE_TOO_NEW', () => {
 // ---- S02 load-time validation of a v2 file (refused and left untouched, like S01)
 const dev = (id) => ({ id, host: '10.0.0.5' });
 const REFUSED_V2 = {
+  'a devices value that is an object, not a list': { devices: { main: dev('main') } },
+  'a devices value that is a string': { devices: 'main' },
+  'a device entry that is not an object': { devices: ['main'] },
   'a device id with capitals': { devices: [dev('Main')], defaultDevice: 'Main' },
   'an empty device id': { devices: [dev('')], defaultDevice: '' },
   'a device id starting with a dash': { devices: [dev('-x')], defaultDevice: '-x' },

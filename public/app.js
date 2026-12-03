@@ -1,11 +1,12 @@
 // Lumitunes web UI — no build step, plain ES modules. Entry point: the only module that touches the DOM at load time.
-import { $, S, setState, ui, token, initToken, player, livePos, pct, route } from './js/core.js';
+import { $, fmt, S, setState, ui, token, initToken, player, livePos, pct, route } from './js/core.js';
 import { actions, forms, render, renderView, closeSheet, openSheet } from './js/render.js';
 import './js/views/home.js';
 import './js/views/light.js';
 import { loadLibrary, handleInput as musicInput, handleChange as musicChange } from './js/views/music.js';
 import { handleInput as routinesInput, handleChange as routinesChange } from './js/views/routines.js';
 import { handleChange as settingsChange } from './js/views/settings.js';
+import { handleField, handleBlur, handleToggle } from './js/views/devices.js';
 
 initToken();
 
@@ -19,8 +20,16 @@ function connect() {
     if (S.library.scannedAt !== prevLib) loadLibrary();
     render();
   };
-  ws.onopen = () => { $('#conn').className = 'conn on'; $('#conn').title = 'Connected'; };
-  ws.onclose = () => { $('#conn').className = 'conn'; $('#conn').title = 'Reconnecting…'; setTimeout(connect, 1500); };
+  ws.onopen = () => { $('#conn').className = 'conn on'; $('#conn').title = 'Connected'; showOffline(false); };
+  ws.onclose = () => { $('#conn').className = 'conn'; $('#conn').title = 'Reconnecting…'; showOffline(true); setTimeout(connect, 1500); };
+}
+
+// The banner appears only after 3 seconds offline, so a quick reconnect does not flash it.
+let offlineT;
+function showOffline(off) {
+  clearTimeout(offlineT);
+  if (!off) { $('#offline').hidden = true; return; }
+  offlineT = setTimeout(() => { $('#offline').hidden = false; }, 3000);
 }
 
 setInterval(() => {
@@ -58,9 +67,11 @@ document.addEventListener('input', (ev) => {
   if (el.type === 'range') el.style.setProperty('--p', `${pct(el.value, el.max)}%`);
   musicInput(el);
   routinesInput(el);
+  handleField(el);
 });
 document.addEventListener('change', async (ev) => {
   const el = ev.target;
+  handleField(el);
   try {
     await musicChange(el);
     await routinesChange(el);
@@ -77,6 +88,8 @@ document.addEventListener('submit', async (ev) => {
   } catch { /* toast shown */ }
 });
 
+document.addEventListener('toggle', (ev) => handleToggle(ev.target), true);
+document.addEventListener('focusout', (ev) => handleBlur(ev.target));
 window.addEventListener('hashchange', () => { if (ui.sheet) closeSheet(); ui.browse = route() === 'music' ? ui.browse : null; render(); $('#view').focus({ preventScroll: true }); window.scrollTo(0, 0); });
 if ('mediaSession' in navigator) {
   for (const [a, fn] of [['play', 'toggle'], ['pause', 'toggle'], ['nexttrack', 'next'], ['previoustrack', 'prev']]) {

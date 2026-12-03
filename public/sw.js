@@ -3,7 +3,8 @@ const CACHE = 'lumitunes-v2';
 const SHELL = [
   '/', '/app.css', '/app.js', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png',
   '/js/core.js', '/js/icons.js', '/js/render.js',
-  '/js/views/home.js', '/js/views/light.js', '/js/views/music.js', '/js/views/routines.js', '/js/views/settings.js',
+  '/js/target.js',
+  '/js/views/home.js', '/js/views/light.js', '/js/views/music.js', '/js/views/routines.js', '/js/views/settings.js', '/js/views/devices.js',
 ];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
