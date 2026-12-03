@@ -111,10 +111,12 @@ function statusBlock(m) {
   } else if (st.state === 'reconnecting') {
     tone = 'warn'; head = 'Connection lost. Reconnecting…';
     const countdown = st.nextRetryAt ? ` <span aria-hidden="true" data-live="ma-countdown">Retrying in ${secondsLeft(st.nextRetryAt)} s.</span>` : '';
-    detail = `${esc(codeCopy(st.code).head)}${countdown}`;
+    const c = codeCopy(st.code);
+    detail = `${esc(`${c.head} ${c.next}`)}${countdown}`;
   } else if (st.state === 'failed') {
     tone = 'danger';
-    detail = esc(codeCopy(st.code, st.serverVersion).head);
+    const c = codeCopy(st.code, st.serverVersion);
+    detail = esc(`${c.head} ${c.next}`);
     extra = st.code ? `Code ${st.code}` : '';
   }
   return `<div class="ma-status">
@@ -168,7 +170,7 @@ export function maCard() {
     : pendingClear ? 'The saved token will be removed when you save.'
     : m.hasToken ? 'Saved. Leave blank to keep the saved token.'
     : 'Create a long-lived token in Music Assistant and paste it here. Needed only if Music Assistant asks for one.';
-  const tokenPh = pendingClear ? 'Will be removed on save' : m.hasToken ? 'Saved. Leave blank to keep it.' : '';
+  const tokenPh = pendingClear ? 'Will be removed on save' : '';
   const busyState = m.status.state === 'connecting' || m.status.state === 'authenticating';
 
   let resultHtml = '';

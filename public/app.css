@@ -104,7 +104,7 @@ input[type="range"]::-moz-range-progress { height: 6px; border-radius: 3px; back
 input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px #0008; }
 input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff; }
 
-input[type="text"], input[type="url"], input[type="number"], input[type="time"], input[type="search"], select {
+input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="time"], input[type="search"], select {
   width: 100%; min-height: 44px; padding: 0 14px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2);
 }
 label.field { display: block; }
@@ -201,7 +201,7 @@ label.field > span { display: block; font-size: 13px; color: var(--muted); margi
 /* ---- S02 multi-device UI (UX spec 12). Appended so the single-unit rules above are unchanged. */
 :root { --line-strong: #6b7490; }
 html { scroll-padding: 72px 0 180px; }
-input[type="text"], input[type="url"], input[type="number"], input[type="time"], input[type="search"], select { border-color: var(--line-strong); }
+input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="time"], input[type="search"], select { border-color: var(--line-strong); }
 .switch[aria-checked="false"] { border-color: var(--line-strong); }
 .brand-btn { display: flex; align-items: center; gap: 10px; min-height: 44px; min-width: 0; max-width: 100%; font-weight: 700; font-size: 18px; color: inherit; }
 .brand-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
