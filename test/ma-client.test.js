@@ -21,6 +21,7 @@ import WebSocket from 'ws';
 import { startMaMock, maPlayer } from '../sim/ma-mock.js';
 import { DEFAULT_SIM_UUID } from '../sim/simulator.js';
 import { CMD, EVT, ERROR_CODE, DEFAULT_PATH, MA_MIN_VERSION, parseFrame, buildCommand, compareVersions, normalizeUdn } from '../src/ma/protocol.js';
+import { bootMa, until as untilMa } from './helpers/ma-env.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -854,4 +855,314 @@ test('A7 redaction: the token never appears in a status, payload, result or erro
     assert.equal(JSON.stringify(c).includes(TOKEN) || JSON.stringify(c).includes(WRONG), false, 'JSON.stringify(client)');
     assert.equal(Object.values(c).some((v) => typeof v === 'string' && SECRETS.includes(v)), false, 'no public field holds the token');
   }
+});
+
+// ===================================================================================== S04 T1: the mock's music and playback model
+
+const s04Mock = async (t, opts = {}) => mockFor(t, { players: [maPlayer({ id: 'p1', name: 'One' }), maPlayer({ id: 'p2', name: 'Two' })], ...opts });
+/** Send one command over a raw client and wait for its frame. */
+async function callMock(r, command, args) { return r.reply(r.send(command, args)); }
+const evNames = (r, from = 0) => r.frames.slice(from).filter((f) => f.event).map((f) => f.event);
+
+test('S04 T1 ma-mock: providers (default, none, setProviders -> providers_updated) and unknown args are errors', async (t) => {
+  const mock = await s04Mock(t);
+  const r = await rawClient(t, mock.url);
+  assert.deepEqual((await callMock(r, 'providers')).result.map((p) => [p.domain, p.type, p.available]), [['spotify', 'music', true], ['apple_music', 'music', true]]);
+  const bad = await callMock(r, 'providers', { surprise: 1 });
+  assert.ok('error_code' in bad, 'an unknown argument is an error reply, never a silent success');
+  const n = r.frames.length;
+  mock.setProviders([{ id: 'qobuz', name: 'Qobuz' }, { id: 'dlna', name: 'DLNA', type: 'player', available: false }]);
+  await waitFor(() => r.frames.length > n, 2000, 'providers_updated');
+  assert.equal(r.frames.at(-1).event, 'providers_updated');
+  assert.deepEqual((await callMock(r, 'providers')).result.map((p) => [p.domain, p.type, p.available]), [['qobuz', 'music', true], ['dlna', 'player', false]]);
+  assert.deepEqual(mock.providers.map((p) => p.instance_id), ['qobuz', 'dlna']);
+  const none = await startMaMock({ providers: [] });
+  t.after(() => none.close());
+  const r2 = await rawClient(t, none.url);
+  assert.deepEqual((await callMock(r2, 'providers')).result, []);
+  assert.deepEqual((await callMock(r2, 'music/search', { search_query: 'hey' })).result, { artists: [], albums: [], tracks: [], playlists: [], radio: [] }, 'nothing is found without providers');
+});
+
+test('S04 T1 ma-mock: music/search is case-insensitive, provider-tagged, honours media_types and limit; noMatch; strict args', async (t) => {
+  const mock = await s04Mock(t);
+  const r = await rawClient(t, mock.url);
+  const all = (await callMock(r, 'music/search', { search_query: 'HEY' })).result;
+  assert.deepEqual(all.tracks.map((x) => [x.name, x.provider, x.uri, x.media_type]), [['Hey Jude', 'spotify', 'spotify://track/sp-1', 'track'], ['Hey Ya!', 'apple_music', 'apple_music://track/am-1', 'track']]);
+  assert.deepEqual(all.tracks[0].artists, [{ name: 'The Beatles' }]);
+  assert.deepEqual(all.tracks[0].album, { name: 'Past Masters' });
+  assert.equal(all.tracks[0].duration, 431);
+  assert.equal(typeof all.tracks[0].metadata.images[0].path, 'string');
+  const miles = (await callMock(r, 'music/search', { search_query: 'miles', media_types: ['artist', 'album'], limit: 1 })).result;
+  assert.deepEqual(miles.tracks, [], 'types not asked for stay empty');
+  assert.equal(miles.artists.length, 1);
+  assert.equal((await callMock(r, 'music/search', { search_query: 'miles', media_types: ['track'], limit: 2 })).result.tracks.length, 2);
+  assert.equal((await callMock(r, 'music/search', { search_query: 'jazz', media_types: ['radio'] })).result.radio[0].uri, 'apple_music://radio/ar-1');
+  for (const args of [undefined, {}, { search_query: '' }, { search_query: 'a', bogus: 1 }, { search_query: 'a', media_types: ['song'] }, { search_query: 'a', limit: 0 }, { search_query: 'a', limit: 'x' }]) {
+    assert.ok('error_code' in (await callMock(r, 'music/search', args)), `bad args ${JSON.stringify(args)} -> error`);
+  }
+  const nm = await startMaMock({ noMatch: true });
+  t.after(() => nm.close());
+  const r2 = await rawClient(t, nm.url);
+  assert.deepEqual((await callMock(r2, 'music/search', { search_query: 'hey' })).result, { artists: [], albums: [], tracks: [], playlists: [], radio: [] });
+  assert.ok((await callMock(r2, 'music/tracks/library_items')).result.length > 0, 'noMatch affects search only');
+});
+
+test('S04 T1 ma-mock: library_items per kind, browse, and a catalog override', async (t) => {
+  const mock = await s04Mock(t, { catalog: { tracks: [{ uri: 'tidal://track/9', name: 'Nine', artist: 'N', album: 'A', provider: 'tidal', duration: 9 }, { uri: 'spotify://track/z', name: 'Zed', provider: 'spotify', duration: 5 }] }, providers: [{ id: 'spotify', name: 'Spotify' }] });
+  const r = await rawClient(t, mock.url);
+  assert.deepEqual((await callMock(r, 'music/tracks/library_items')).result.map((x) => x.uri), ['spotify://track/z'], 'items of a provider that is not configured are hidden');
+  for (const kind of ['albums', 'artists', 'playlists', 'radios']) assert.deepEqual((await callMock(r, `music/${kind}/library_items`)).result, [], `${kind}: empty custom catalog`);
+  const d = await startMaMock({});
+  t.after(() => d.close());
+  const r2 = await rawClient(t, d.url);
+  assert.equal((await callMock(r2, 'music/tracks/library_items', { search: 'miles', limit: 2, offset: 1 })).result.length, 2);
+  assert.equal((await callMock(r2, 'music/radios/library_items')).result[0].media_type, 'radio');
+  assert.ok('error_code' in (await callMock(r2, 'music/tracks/library_items', { nope: 1 })));
+  assert.ok('error_code' in (await callMock(r2, 'music/songs/library_items')), 'unknown kind');
+  const root = (await callMock(r2, 'music/browse')).result;
+  assert.ok(root.length >= 2 && root.every((x) => x.media_type === 'folder'));
+  assert.equal((await callMock(r2, 'music/browse', { path: root.find((x) => x.uri.startsWith('spotify')).path })).result.length, 3);
+  assert.ok('error_code' in (await callMock(r2, 'music/browse', { path: 'nope://folder/x' })));
+});
+
+test('S04 T1 ma-mock: players/cmd/* and player_queues/* change state and push the matching events', async (t) => {
+  const mock = await s04Mock(t);
+  const r = await rawClient(t, mock.url);
+  const ev = (from) => evNames(r, from);
+  let n = r.frames.length;
+  assert.equal((await callMock(r, 'player_queues/play_media', { queue_id: 'p1', media: 'spotify://playlist/spl-1', option: 'replace', radio_mode: false })).result, null);
+  await waitFor(() => ev(n).includes('queue_time_updated'), 2000, 'events after play_media');
+  assert.deepEqual([...new Set(ev(n))].sort(), ['player_updated', 'queue_items_updated', 'queue_time_updated', 'queue_updated']);
+  let p = mock.player('p1');
+  assert.equal(p.state, 'playing');
+  assert.equal(p.current_media.uri, 'spotify://track/sp-2');
+  assert.equal(p.queue.items.length, 2);
+  assert.equal(p.queue.current_index, 0);
+  assert.equal(mock.player('p2').state, 'idle', 'other players are untouched');
+  assert.equal(mock.player('nope'), null);
+  const q = (await callMock(r, 'player_queues/get_active_queue', { player_id: 'p1' })).result;
+  assert.equal(q.queue_id, 'p1');
+  assert.equal(q.items, 2);
+  assert.equal(q.current_item.media_item.uri, 'spotify://track/sp-2');
+  assert.equal((await callMock(r, 'player_queues/items', { queue_id: 'p1', limit: 1, offset: 1 })).result[0].media_item.uri, 'spotify://track/sp-3');
+
+  await callMock(r, 'player_queues/play_media', { queue_id: 'p1', media: 'spotify://track/sp-1', option: 'next' });
+  await callMock(r, 'player_queues/play_media', { queue_id: 'p1', media: ['apple_music://track/am-1', 'apple_music://track/am-2'], option: 'add' });
+  assert.deepEqual(mock.player('p1').queue.items.map((x) => x.media_item.uri), ['spotify://track/sp-2', 'spotify://track/sp-1', 'spotify://track/sp-3', 'apple_music://track/am-1', 'apple_music://track/am-2']);
+  assert.equal(mock.player('p1').queue.current_index, 0);
+
+  n = r.frames.length;
+  await callMock(r, 'players/cmd/pause', { player_id: 'p1' });
+  await waitFor(() => ev(n).includes('player_updated'), 2000, 'pause event');
+  assert.equal(mock.player('p1').state, 'paused');
+  await callMock(r, 'players/cmd/volume_set', { player_id: 'p1', volume_level: 61 });
+  assert.equal(mock.player('p1').volume_level, 61);
+  await callMock(r, 'players/cmd/play', { player_id: 'p1' });
+  await callMock(r, 'players/cmd/next', { player_id: 'p1' });
+  assert.equal(mock.player('p1').queue.current_index, 1);
+  await callMock(r, 'players/cmd/previous', { player_id: 'p1' });
+  assert.equal(mock.player('p1').queue.current_index, 0);
+  await callMock(r, 'player_queues/play_index', { queue_id: 'p1', index: 3 });
+  assert.equal(mock.player('p1').current_media.title, 'Hey Ya!');
+  await callMock(r, 'player_queues/seek', { queue_id: 'p1', position: 90 });
+  assert.equal(mock.player('p1').queue.elapsed_time, 90);
+  await callMock(r, 'player_queues/shuffle', { queue_id: 'p1', shuffle_enabled: true });
+  await callMock(r, 'player_queues/repeat', { queue_id: 'p1', repeat_mode: 'all' });
+  assert.equal(mock.player('p1').queue.shuffle_enabled, true);
+  assert.equal(mock.player('p1').queue.repeat_mode, 'all');
+  await callMock(r, 'player_queues/delete_item', { queue_id: 'p1', item_id_or_index: 0 });
+  assert.equal(mock.player('p1').queue.items.length, 4);
+  assert.equal(mock.player('p1').queue.current_index, 2, 'deleting before the current item moves the index');
+  await callMock(r, 'players/cmd/stop', { player_id: 'p1' });
+  assert.equal(mock.player('p1').state, 'idle');
+  await callMock(r, 'player_queues/clear', { queue_id: 'p1' });
+  assert.equal(mock.player('p1').queue.items.length, 0);
+  assert.equal(mock.player('p1').current_media, null);
+  assert.equal(mock.commands('player_queues/').length >= 8, true);
+  assert.equal(mock.commands('players/cmd/stop')[0].args.player_id, 'p1');
+  assert.deepEqual(mock.commands('nothing/like/this'), []);
+
+  // strict arguments: never a silent success
+  for (const [cmd, args] of [
+    ['players/cmd/play', {}], ['players/cmd/play', { player_id: 'p1', extra: 1 }], ['players/cmd/play', { player_id: 'ghost' }], ['players/cmd/volume_set', { player_id: 'p1', volume_level: 101 }],
+    ['players/cmd/volume_set', { player_id: 'p1' }], ['player_queues/play_media', { queue_id: 'p1', media: 'spotify://track/none' }], ['player_queues/play_media', { queue_id: 'p1', media: 'spotify://track/sp-1', option: 'play' }],
+    ['player_queues/play_media', { queue_id: 'p1', media: 'spotify://track/sp-1', radio_mode: 'yes' }], ['player_queues/play_index', { queue_id: 'p1', index: 99 }], ['player_queues/seek', { queue_id: 'p1', position: -1 }],
+    ['player_queues/repeat', { queue_id: 'p1', repeat_mode: 'some' }], ['player_queues/shuffle', { queue_id: 'p1', shuffle_enabled: 1 }], ['player_queues/delete_item', { queue_id: 'p1', item_id_or_index: 50 }],
+    ['player_queues/items', { queue_id: 'ghost' }], ['player_queues/get_active_queue', {}],
+  ]) assert.ok('error_code' in (await callMock(r, cmd, args)), `${cmd} ${JSON.stringify(args)} must be an error`);
+});
+
+test('S04 T1 ma-mock: advance() moves the clock, rolls items over per repeat mode, ends the queue; setPlayerState emits what MA\'s own UI would', async (t) => {
+  const mock = await s04Mock(t);
+  const r = await rawClient(t, mock.url);
+  await callMock(r, 'player_queues/play_media', { queue_id: 'p1', media: 'spotify://playlist/spl-1' }); // 337 s, 324 s
+  let n = r.frames.length;
+  mock.advance(100);
+  assert.equal(mock.player('p1').queue.elapsed_time, 100);
+  await waitFor(() => r.frames.slice(n).some((f) => f.event === 'queue_time_updated' && f.data === 100), 2000, 'queue_time_updated carries the elapsed seconds');
+  assert.deepEqual(evNames(r, n), ['queue_time_updated'], 'no other event for plain time');
+  n = r.frames.length;
+  mock.advance(300); // 400 s: past the first item (337) by 63
+  assert.equal(mock.player('p1').queue.current_index, 1);
+  assert.equal(mock.player('p1').queue.elapsed_time, 63);
+  await waitFor(() => evNames(r, n).includes('player_updated'), 2000, 'item change events');
+  mock.advance(400); // past the end, repeat off
+  assert.equal(mock.player('p1').state, 'idle');
+  assert.equal(mock.player('p1').queue.elapsed_time, 0);
+  mock.advance(50);
+  assert.equal(mock.player('p1').queue.elapsed_time, 0, 'an idle player does not move');
+  await callMock(r, 'player_queues/repeat', { queue_id: 'p1', repeat_mode: 'one' });
+  await callMock(r, 'players/cmd/play', { player_id: 'p1' });
+  mock.advance(340);
+  const idx = mock.player('p1').queue.current_index;
+  mock.advance(1000);
+  assert.equal(mock.player('p1').queue.current_index, idx, 'repeat one stays on the item');
+  await callMock(r, 'player_queues/repeat', { queue_id: 'p1', repeat_mode: 'all' });
+  mock.advance(2000);
+  assert.equal(mock.player('p1').state, 'playing', 'repeat all keeps playing');
+  mock.advance(5, 'p2'); // a different player: nothing to do
+  assert.equal(mock.player('p2').queue.elapsed_time, 0);
+
+  n = r.frames.length;
+  mock.setPlayerState('p2', { volume_level: 44, state: 'paused' });
+  await waitFor(() => evNames(r, n).includes('player_updated'), 2000, 'player_updated');
+  assert.equal(mock.player('p2').volume_level, 44);
+  n = r.frames.length;
+  mock.setPlayerState('p2', { items: ['spotify://track/sp-1'], repeat_mode: 'all' });
+  await waitFor(() => evNames(r, n).includes('queue_items_updated'), 2000, 'queue_items_updated');
+  assert.ok(evNames(r, n).includes('queue_updated'));
+  assert.throws(() => mock.setPlayerState('p2', { colour: 'red' }), TypeError, 'unknown patch keys fail loudly');
+  assert.throws(() => mock.setPlayerState('ghost', {}));
+});
+
+test('S04 T1 ma-mock: holdEvents buffers state events (replies still flow); releaseEvents flushes them in order', async (t) => {
+  const mock = await s04Mock(t);
+  const r = await rawClient(t, mock.url);
+  mock.holdEvents();
+  const n = r.frames.length;
+  const reply = await callMock(r, 'player_queues/play_media', { queue_id: 'p1', media: 'spotify://track/sp-1' });
+  assert.equal(reply.result, null);
+  await wait(100);
+  assert.deepEqual(evNames(r, n), [], 'nothing pushed while held');
+  mock.releaseEvents();
+  await waitFor(() => evNames(r, n).includes('player_updated'), 2000, 'flushed');
+  assert.equal(evNames(r, n)[0], 'queue_items_updated', 'buffer order kept');
+  mock.releaseEvents(); // idempotent
+});
+
+test('S04 T1 ma-mock: the mock never talks to the simulator renderer (it only imports the sim constants)', async () => {
+  const src = (await import('node:fs')).readFileSync(path.join(ROOT, 'sim', 'ma-mock.js'), 'utf8');
+  const imports = src.match(/^import .*$/gm).join('\n');
+  assert.match(imports, /DEFAULT_SIM_UUID, DEFAULT_SIM_NAME/);
+  assert.ok(!/startSimulator|renderer|SetAVTransportURI|soap/i.test(src.replace(/^\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')), 'no renderer access in the mock code');
+});
+
+async function cliMock(t, env) {
+  const child = spawn(process.execPath, [path.join(ROOT, 'sim', 'ma-mock.js')], { env: { ...process.env, MA_MOCK_PORT: '0', MA_MOCK_HOST: '127.0.0.1', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => child.kill('SIGKILL'));
+  let out = '';
+  let err = '';
+  child.stderr.on('data', (d) => { err += d; });
+  const url = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`no startup line: ${out} ${err}`)), 5000);
+    child.stdout.on('data', (d) => { out += d; const m = /(ws:\/\/\S+\/ws)/.exec(out); if (m) { clearTimeout(timer); resolve(m[1]); } });
+    child.once('exit', (code) => { clearTimeout(timer); reject(Object.assign(new Error(`exited ${code}`), { code, err })); });
+  });
+  return { url, out: () => out };
+}
+
+for (const [scenario, check] of [
+  ['default', async (r) => { assert.equal((await callMock(r, 'providers')).result.length, 2); assert.ok((await callMock(r, 'music/search', { search_query: 'hey' })).result.tracks.length > 0); }],
+  ['none', async (r) => { assert.deepEqual((await callMock(r, 'providers')).result, []); }],
+  ['no-match', async (r) => { assert.equal((await callMock(r, 'providers')).result.length, 2); assert.deepEqual((await callMock(r, 'music/search', { search_query: 'hey' })).result.tracks, []); }],
+  ['old', async (r) => { assert.equal(r.frames[0].server_version, '2.4.0'); }],
+]) {
+  test(`S04 T1 ma-mock CLI: MA_MOCK_SCENARIO=${scenario}`, async (t) => {
+    const cli = await cliMock(t, { MA_MOCK_SCENARIO: scenario });
+    assert.match(cli.out(), new RegExp(scenario));
+    const r = await rawClient(t, cli.url);
+    await waitFor(() => r.frames.length >= 1, 2000, 'info');
+    await check(r);
+  });
+}
+
+test('S04 T1 ma-mock CLI: an unknown scenario exits non-zero with a message; MA_MOCK_VERSION still wins; the demo player plays on a 1 s clock', async (t) => {
+  await assert.rejects(() => cliMock(t, { MA_MOCK_SCENARIO: 'bogus' }), (e) => { assert.notEqual(e.code, 0); assert.match(e.err, /MA_MOCK_SCENARIO/); return true; });
+  const cli = await cliMock(t, { MA_MOCK_SCENARIO: 'old', MA_MOCK_VERSION: '2.9.0' });
+  const r = await rawClient(t, cli.url);
+  await waitFor(() => r.frames.length >= 1, 2000, 'info');
+  assert.equal(r.frames[0].server_version, '2.9.0');
+  await callMock(r, 'player_queues/play_media', { queue_id: DEFAULT_SIM_UUID, media: 'spotify://track/sp-1' });
+  await waitFor(() => r.frames.some((f) => f.event === 'queue_time_updated' && f.data >= 1), 3500, 'the CLI clock ticks once a second');
+});
+
+// ===================================================================================== S04 T1: client carry-overs
+
+test('S04 reconnectNow() rejects pending requests with MA_DROPPED "Reconnecting" and leaves the pending map empty; no stale reply is matched', async (t) => {
+  const mock = await mockFor(t, { token: TOKEN });
+  const h = mk(t, { url: mock.url, token: TOKEN });
+  h.c.start();
+  await waitState(h, 'connected');
+  mock.holdNext('echo', 2);
+  const p1 = h.c.request('echo', { n: 1 });
+  const p2 = h.c.request('echo', { n: 2 });
+  await waitFor(() => mock.received.filter((x) => x.command === 'echo').length === 2, 2000, 'both reach the mock');
+  assert.equal(h.c.pendingCount, 2);
+  const from = h.statuses.length;
+  h.c.reconnectNow();
+  const e1 = await rejectsMa(p1, 'MA_DROPPED', 'pending 1 on reconnectNow');
+  await rejectsMa(p2, 'MA_DROPPED', 'pending 2 on reconnectNow');
+  assert.match(e1.message, /Reconnecting/);
+  assert.equal(h.c.pendingCount, 0);
+  await waitState(h, 'connected', 3000, from);
+  assert.deepEqual(await h.c.request('echo', { n: 3 }), { n: 3 }, 'the new connection works');
+  assert.equal(mock.received.filter((x) => x.command === 'echo').length, 3, 'nothing replayed');
+});
+
+test('S04 a ws.send that throws rejects that request with MA_DROPPED at once, deletes its pending entry and clears its timer', async (t) => {
+  const { MaClient } = mod();
+  const { FakeWs, server } = fakeWsImpl();
+  server.mode = 'accept';
+  class ThrowingWs extends FakeWs {
+    send(...a) { if (server.sendThrows && this.readyState === 1) throw new Error('send boom: socket is not open'); return super.send(...a); }
+  }
+  const c = new MaClient({ url: 'ws://ma.test:8095/ws', WebSocketImpl: ThrowingWs, backoff: FAST_BACKOFF, timeouts: { ...FAST_TIMEOUTS, requestMs: 300, pingMs: 1e9 } });
+  const unhandled = [];
+  const onUnhandled = (e) => unhandled.push(e);
+  process.on('unhandledRejection', onUnhandled);
+  t.after(async () => { process.off('unhandledRejection', onUnhandled); await c.stop().catch(() => {}); });
+  c.start();
+  await waitFor(() => c.status.state === 'connected', 2000, 'connected on the fake socket');
+  assert.deepEqual(await c.request('echo', { a: 1 }), { ok: true });
+  server.sendThrows = true;
+  const t0 = Date.now();
+  const err = await rejectsMa(c.request('echo', { a: 2 }), 'MA_DROPPED', 'send threw');
+  assert.ok(Date.now() - t0 < 200, `rejected at once (${Date.now() - t0} ms), not by the 300 ms request timeout`);
+  assert.equal(err.message.includes('send boom') || /drop|send|socket|not open/i.test(err.message), true, err.message);
+  assert.equal(c.pendingCount, 0, 'pending entry deleted');
+  await wait(450); // the request timer would have fired by now if it had not been cleared
+  assert.equal(c.pendingCount, 0);
+  assert.deepEqual(unhandled, [], 'no stray rejection from a leaked timer');
+});
+
+test('S04 concurrent applySettings leave exactly one MA client and one open socket (serialized restart); the last request wins', async (t) => {
+  const env = await bootMa(t);
+  const { mock } = env;
+  // Called in the same tick (not over HTTP, where the requests would trickle in one by one): the restarts overlap.
+  const put = (body) => env.hub.ma.applySettings(body).then(() => ({ status: 200 }));
+  const rs = await Promise.all([put({ token: 'a' }), put({ token: 'b' }), put({ enabled: false }), put({ enabled: true, token: 'c' }), put({ token: 'd' })]);
+  for (const r of rs) assert.equal(r.status, 200);
+  assert.equal(env.hub.store.data.ma.token, 'd', 'the last request wins');
+  assert.equal(env.hub.store.data.ma.enabled, true);
+  await untilMa(async () => (await env.state()).ma.status.state === 'connected', 6000, 'connected after the burst');
+  await wait(900); // a leaked second client would be connected (or reconnecting into) the mock by now
+  assert.equal(mock.openSockets, 1, 'exactly one socket is open on the mock');
+  const s = await env.state();
+  assert.equal(s.ma.status.state, 'connected');
+  assert.equal(JSON.stringify(s).includes('"d"'), false, 'and the token is not in the state');
+  // and a later settings change still works
+  assert.equal((await put({ token: 'e' })).status, 200);
+  await untilMa(async () => (await env.state()).ma.status.state === 'connected', 6000, 'connected again');
+  await wait(300);
+  assert.equal(mock.openSockets, 1);
 });

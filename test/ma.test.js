@@ -240,13 +240,13 @@ test('A10 mapping: UDN auto-map, manual sticks across reconnect, 404/400, removi
   await env.waitMa((m) => m.status.state === 'connected', 6000, 'connected');
 
   const auto = await env.waitMa((m) => m.mapping.find((x) => x.device === 'main')?.playerId, 3000, 'main auto-mapped');
-  assert.deepEqual(auto.mapping, [{ device: 'main', playerId: sim.uuid, playerName: 'LiteTunes', how: 'udn', ok: true }]);
+  assert.deepEqual(auto.mapping, [{ device: 'main', playerId: sim.uuid, playerName: 'LiteTunes', how: 'udn', ok: true, source: 'lumitunes' }]);
   assert.deepEqual(env.app.hub.store.data.ma.players.map(({ device, playerId, how }) => ({ device, playerId, how })),
     [{ device: 'main', playerId: sim.uuid, how: 'udn' }]);
 
   // Manual mapping.
   const manual = await env.ok('PUT', '/api/ma/mapping/main', { playerId: 'chromecast_kitchen' });
-  assert.deepEqual(manual.mapping.find((x) => x.device === 'main'), { device: 'main', playerId: 'chromecast_kitchen', playerName: 'Kitchen', how: 'manual', ok: true });
+  assert.deepEqual(manual.mapping.find((x) => x.device === 'main'), { device: 'main', playerId: 'chromecast_kitchen', playerName: 'Kitchen', how: 'manual', ok: true, source: 'lumitunes' });
   assert.equal((await env.api('PUT', '/api/ma/mapping/nope', { playerId: 'chromecast_kitchen' })).status, 404, 'unknown device');
   assert.equal((await env.api('PUT', '/api/ma/mapping/main', { playerId: 'not_a_player' })).status, 400, 'unknown player while connected');
   assert.equal((await env.api('PUT', '/api/ma/mapping/main', { playerId: 5 })).status, 400, 'bad id');
@@ -258,7 +258,7 @@ test('A10 mapping: UDN auto-map, manual sticks across reconnect, 404/400, removi
   mock.dropAll();
   await until(() => mock.connections.length > conns, 6000, 'the server reconnects');
   const back = await env.waitMa((m) => m.status.state === 'connected', 6000, 'connected again');
-  assert.deepEqual(back.mapping.find((x) => x.device === 'main'), { device: 'main', playerId: 'chromecast_kitchen', playerName: 'Kitchen', how: 'manual', ok: true });
+  assert.deepEqual(back.mapping.find((x) => x.device === 'main'), { device: 'main', playerId: 'chromecast_kitchen', playerName: 'Kitchen', how: 'manual', ok: true, source: 'lumitunes' });
   mock.setPlayers([maPlayer({ id: sim.uuid, name: 'LiteTunes (renamed)', ip: '10.9.9.9' }), kitchen]);
   await wait(200);
   await env.ok('POST', '/api/ma/reconnect');
@@ -295,7 +295,7 @@ test('A10 mapping by IP: a single player at the unit host -> how:ip; two IP matc
 
   mock.setPlayers([ipA, far]); // player_removed event -> auto-mapping runs again
   const mapped = await env.waitMa((m) => m.mapping.find((x) => x.device === 'main')?.playerId, 3000, 'auto-map by IP after the event');
-  assert.deepEqual(mapped.mapping.find((x) => x.device === 'main'), { device: 'main', playerId: 'upnp_some_other_id', playerName: 'Speaker', how: 'ip', ok: true });
+  assert.deepEqual(mapped.mapping.find((x) => x.device === 'main'), { device: 'main', playerId: 'upnp_some_other_id', playerName: 'Speaker', how: 'ip', ok: true, source: 'lumitunes' });
 });
 
 // ===================================================================================== A11
