@@ -72,6 +72,10 @@ export function closeSheet() {
 // function returning true while it applies. A /ws refresh then skips the rebuild instead of wiping the input.
 const holds = [];
 export function holdView(fn) { holds.push(fn); }
+// Live hooks run after every render() (including a /ws refresh while a view is held). They update only the
+// nodes that show server state, and never the form fields the user is editing.
+const lives = [];
+export function onLive(fn) { lives.push(fn); }
 
 // ------------------------------------------------------------------ render
 // The markup for a route, without touching the DOM. Also the test hook for the single-unit render check.
@@ -141,6 +145,7 @@ export function render() {
   const held = holds.some((fn) => fn());
   if (!ui.interacting && !typing && !held) renderView();
   if (ui.sheet && ['timer', 'output', 'switcher'].includes(ui.sheet.type)) renderSheet();
+  for (const fn of lives) fn();
 }
 
 // ------------------------------------------------------------------ sheet focus trap

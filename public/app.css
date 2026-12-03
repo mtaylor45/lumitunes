@@ -268,3 +268,6 @@ input[type="text"], input[type="url"], input[type="password"], input[type="numbe
 .ma-card [aria-disabled="true"] { opacity: .7; cursor: progress; }
 .ma-card .hint { margin: 6px 2px 0; }
 .ma-card .field-error { margin: 6px 2px 0; }
+
+/* ---- S03 review fixes: the offline banner stays under the topbar (M1). --top-h is set from app.js. */
+#offline { position: sticky; top: var(--top-h, 72px); z-index: 4; }

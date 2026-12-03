@@ -21,16 +21,28 @@ function connect() {
     if (S.library.scannedAt !== prevLib) loadLibrary();
     render();
   };
-  ws.onopen = () => { $('#conn').className = 'conn on'; $('#conn').title = 'Connected'; showOffline(false); };
-  ws.onclose = () => { $('#conn').className = 'conn'; $('#conn').title = 'Reconnecting…'; showOffline(true); setTimeout(connect, 1500); };
+  ws.onopen = () => { $('#conn').className = 'conn on'; $('#conn').title = 'Connected'; showOffline(false); setOnline(true); };
+  ws.onclose = () => { $('#conn').className = 'conn'; $('#conn').title = 'Reconnecting…'; showOffline(true); setOnline(false); setTimeout(connect, 1500); };
 }
 
-// The banner appears only after 3 seconds offline, so a quick reconnect does not flash it.
-let offlineT;
+// The banner appears only after 3 seconds offline, so a quick reconnect does not flash it. One timer per outage:
+// each failed retry calls this again, and must not restart the timer.
+let offlineT = null;
 function showOffline(off) {
-  clearTimeout(offlineT);
-  if (!off) { $('#offline').hidden = true; return; }
-  offlineT = setTimeout(() => { $('#offline').hidden = false; }, 3000);
+  const note = $('#offline');
+  if (!off) { clearTimeout(offlineT); offlineT = null; note.hidden = true; return; }
+  if (offlineT || !note.hidden) return;
+  offlineT = setTimeout(() => { offlineT = null; placeBanner(); note.hidden = false; }, 3000);
+}
+// The banner sticks just under the topbar; its offset is the measured topbar height, not a constant.
+function placeBanner() { document.documentElement.style.setProperty('--top-h', `${$('.topbar').offsetHeight}px`); }
+window.addEventListener('resize', placeBanner);
+
+// Views read ui.online to disable the controls that need the server. Re-render only when it changes.
+function setOnline(on) {
+  if (ui.online === on) return;
+  ui.online = on;
+  render();
 }
 
 setInterval(() => {
