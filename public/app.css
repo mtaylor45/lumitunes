@@ -271,3 +271,25 @@ input[type="text"], input[type="url"], input[type="password"], input[type="numbe
 
 /* ---- S03 review fixes: the offline banner stays under the topbar (M1). --top-h is set from app.js. */
 #offline { position: sticky; top: var(--top-h, 72px); z-index: 4; }
+
+/* ---- S04 Music Assistant mode: source toggle, provider badges, result rows. Appended so the rules above are unchanged. */
+.src { margin: 0 0 14px; }
+.src-toggle button { min-height: 44px; }
+.src-toggle button[aria-checked="true"] { background: var(--surface-3); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.src-toggle button[disabled] { opacity: .55; }
+.src-reason { margin: 8px 0 0; }
+.src-reason a { color: var(--text); text-decoration: underline; display: inline-block; padding: 8px 4px; }
+.speaker-static { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-weight: 600; min-width: 0; }
+.speaker-static svg { width: 20px; height: 20px; flex: none; }
+.prov-badge { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text); }
+.provs { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; }
+.prov { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--surface-3); color: var(--text); }
+.prov.off { opacity: .55; text-decoration: line-through; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ma-empty .btn { margin-top: 8px; text-decoration: none; color: var(--text); }
+.ma-empty a.btn { display: inline-flex; }
+.list .main { min-height: 44px; }
+.sheet .option { min-height: 52px; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+.action-row.ma-step > select[data-atype] { grid-column: 1 / 3; }
+.action-row.ma-step > :nth-child(2) { grid-column: 1 / -1; order: 5; }

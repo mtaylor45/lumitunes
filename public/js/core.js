@@ -25,7 +25,9 @@ export function initToken() {
 export let S = null; // server state (live binding; replace it only through setState)
 export function setState(s) { S = s; }
 // target: device id, group id or '*' (see target.js). sheet.focus: selector focused when a sheet opens.
-export const ui = { tab: 'library', libQuery: '', library: [], browse: null, sheet: null, interacting: false, posAt: 0, editEffects: false, target: null, targetName: null, opener: null, focusRow: null };
+export const ui = { tab: 'library', libQuery: '', library: [], browse: null, sheet: null, interacting: false, posAt: 0, editEffects: false, target: null, targetName: null, opener: null, focusRow: null,
+  // Music Assistant mode (S04): tab, search text, last search reply, sequence number that drops stale replies, library chip + items.
+  maTab: 'search', maQuery: '', maResults: null, maSeq: 0, maBusy: false, maError: null, maKind: 'playlists', maLib: null };
 
 export const OFFLINE_MSG = "Can't reach Lumitunes. Check your connection.";
 
@@ -82,7 +84,19 @@ export const pct = (a, b) => (b ? Math.min(100, (a / b) * 100) : 0);
 export const modeIcon = { once: 'once', 'repeat-all': 'repeat', 'repeat-one': 'repeat1', shuffle: 'shuffle' };
 export const modeNext = { once: 'repeat-all', 'repeat-all': 'repeat-one', 'repeat-one': 'shuffle', shuffle: 'once' };
 export const modeLabel = { once: 'Play once', 'repeat-all': 'Repeat all', 'repeat-one': 'Repeat one', shuffle: 'Shuffle' };
-export const thumb = (art) => (art ? `<img src="${esc(art)}" alt="" loading="lazy">` : icon('music'));
+// Cover art from Music Assistant (or a DLNA server) is untrusted. It goes into an <img src> only when it is an
+// http(s) URL or a same-origin path; anything else (javascript:, data:, //host, backslashes) is dropped.
+export function safeArt(u) {
+  if (typeof u !== 'string') return '';
+  const v = u.trim();
+  if (/^https?:\/\/[^\s]+$/i.test(v)) { try { return new URL(v).protocol.startsWith('http') ? v : ''; } catch { return ''; } }
+  return /^\/(?![\/\\])[^\s]*$/.test(v) ? v : '';
+}
+export const thumb = (art) => (safeArt(art) ? `<img src="${esc(safeArt(art))}" alt="" loading="lazy">` : icon('music'));
+// Music Assistant helpers: the block is absent or disabled on installs that don't use it, and then nothing MA-related renders.
+export const maEnabled = () => !!S?.ma?.enabled;
+export const maRow = (device = S?.defaultDevice) => S?.ma?.mapping?.find((m) => m.device === device) ?? null;
+export const maActive = () => maEnabled() && (maRow()?.source ?? S?.player?.source) === 'music-assistant';
 export function timerLeft() {
   if (!S.sleepTimer) return null;
   const m = Math.max(0, Math.round((S.sleepTimer.endsAt - Date.now()) / 60000));

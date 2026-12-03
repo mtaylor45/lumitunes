@@ -1,10 +1,20 @@
 // Static, browser-free checks of the S02 front-end split (design section 5, phase F1/F2).
 // Nothing here executes browser code: source files are read and scanned as text.
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+// Harness fix. With `--test-force-exit` (npm test) the runner calls process.exit() as soon as the last test
+// has been finalized, and the reporter pipeline can still hold the last few results. Under CPU load they were
+// lost and the run reported fewer tests with exit 0. This root hook runs after the last test and gives the
+// pipeline several event-loop turns, then waits for stdout to drain, before the runner exits.
+after(async () => {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  await new Promise((r) => process.stdout.write('', r));
+  await new Promise((r) => setTimeout(r, 20));
+});
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const rel = (f) => path.relative(PUBLIC, f).split(path.sep).join('/');
@@ -305,8 +315,8 @@ function shellList() {
   return [...m[1].matchAll(/(['"])(.*?)\1/g)].map((x) => x[2]);
 }
 
-test('sw.js uses cache lumitunes-v3', () => {
-  assert.match(read(path.join(PUBLIC, 'sw.js')), /const\s+CACHE\s*=\s*['"]lumitunes-v3['"]/);
+test('sw.js uses cache lumitunes-v4 (S04 bumps it for ma-music.js)', () => {
+  assert.match(read(path.join(PUBLIC, 'sw.js')), /const\s+CACHE\s*=\s*['"]lumitunes-v4['"]/);
 });
 
 test('sw.js SHELL lists /js/views/ma.js (S03 A14)', () => {
@@ -516,4 +526,341 @@ test('A14 trapFocus ignores keys other than Tab and does nothing with no open sh
   assert.doesNotThrow(() => renderMod.trapFocus(ev('a')));
   assert.doesNotThrow(() => renderMod.trapFocus(ev('Tab')));
   assert.equal(prevented, 0);
+});
+
+// ---------------------------------------------------------------------------------------------
+// S04 F1: Music Assistant mode in the Music tab, the picker carry-over, and the new scene step types.
+const HOSTILE = '<img src=x onerror=alert(1)>"\'&<script>alert(2)</script>';
+const MA_URL = 'ws://ma.local:8095/ws';
+
+/** A single-unit state with MA on. `source` is the unit's effective source; extra goes into the ma block. */
+function s04State({ source = 'music-assistant', ma = {}, player = {} } = {}) {
+  const st = singleUnitState(maFixture({}, {
+    url: MA_URL, minVersion: '2.5.0',
+    providers: [{ id: 'spotify', name: 'Spotify', type: 'music', available: true }, { id: 'apple_music', name: 'Apple Music', type: 'music', available: false }],
+    mapping: [{ source, device: 'main', playerId: 'uuid:sim-1', playerName: 'Living room', how: 'udn', ok: true }],
+    ...ma,
+  }));
+  Object.assign(st.player, { source, provider: 'spotify', output: { kind: 'ma', id: 'uuid:sim-1', name: 'Living room' } }, player);
+  st.defaultDevice = st.devices[0].id;
+  st.ma.mapping[0].device = st.defaultDevice;
+  return st;
+}
+const resetMaUi = (ui) => Object.assign(ui, { tab: 'library', maTab: 'search', maQuery: '', maResults: null, maError: null, maLib: null, maKind: 'playlists', sheet: null });
+
+test('S04 shouldDeferRender: typing and an open MA picker defer, everything else rebuilds', async () => {
+  const { renderMod } = await load();
+  assert.equal(typeof renderMod.shouldDeferRender, 'function', 'shouldDeferRender is not exported');
+  const f = renderMod.shouldDeferRender;
+  const view = { contains: (el) => el.inView === true };
+  const el = (tagName, extra = {}) => ({ tagName, inView: true, dataset: {}, ...extra });
+  assert.equal(f(null, view), false, 'nothing focused');
+  assert.equal(f(el('INPUT', { type: 'text' }), view), true, 'typing');
+  assert.equal(f(el('TEXTAREA'), view), true);
+  assert.equal(f(el('SELECT', { dataset: { maMap: '1' } }), view), true, 'an open MA player picker is in use');
+  assert.equal(f(el('SELECT'), view), true);
+  assert.equal(f(el('INPUT', { type: 'range' }), view), false, 'a range input is handled by ui.interacting');
+  assert.equal(f(el('BUTTON'), view), false);
+  assert.equal(f(el('INPUT', { type: 'text', inView: false }), view), false, 'focus outside the view');
+  assert.equal(f(el('INPUT', { type: 'text' }), null), false);
+  assert.equal(f(el('select', { dataset: { maMap: '1' } }), view), true, 'tag name case does not matter');
+});
+
+test('S04 safeArt and maWebUrl', async () => {
+  const { core, viewMods } = await load();
+  for (const ok of ['http://x.test/a.jpg', 'https://x.test/a b'.replace(' ', '%20'), '/art/abc', '/imageproxy?path=1&x=2']) assert.equal(core.safeArt(ok), ok, ok);
+  for (const bad of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:image/svg+xml,<svg onload=alert(1)>', '//evil.test/x', '/\\evil.test', 'art.png', '', null, undefined, 5, 'http://x.test/a b', 'ftp://x.test/a', 'file:///etc/passwd', ' javascript:1']) assert.equal(core.safeArt(bad), '', String(bad));
+  const { maWebUrl } = viewMods['js/views/ma-music.js'];
+  assert.equal(maWebUrl('ws://ma.local:8095/ws'), 'http://ma.local:8095');
+  assert.equal(maWebUrl('wss://ma.example.org/ws'), 'https://ma.example.org');
+  assert.equal(maWebUrl('ma.local:8095'), 'http://ma.local:8095');
+  assert.equal(maWebUrl('ws://user:secret@ma.local:8095/ws?token=abc'), 'http://ma.local:8095', 'credentials, path and query are dropped');
+  assert.equal(maWebUrl('javascript:alert(1)'), '');
+  assert.equal(maWebUrl(''), '');
+  assert.equal(maWebUrl(null), '');
+});
+
+test('S04 MA off: the Music tab renders exactly as it did, with no MA markup', async () => {
+  const { core, renderMod } = await load();
+  const base = singleUnitState(maFixture({}, { enabled: false }));
+  const none = singleUnitState(undefined);
+  delete none.ma;
+  for (const st of [base, none, { ...base, ma: { ...base.ma, mapping: [{ ...base.ma.mapping[0], source: 'music-assistant' }] } }]) {
+    core.setState(st);
+    for (const tab of ['library', 'sources', 'radio', 'queue']) {
+      core.ui.tab = tab; core.ui.sheet = null;
+      const html = renderMod.viewHtml('music');
+      assert.doesNotMatch(html, /data-ma=|maSource|maTab|masearch|Music Assistant|role="radiogroup"/, `${tab}: MA markup with MA off`);
+      assert.match(html, /data-act="sheet" data-sheet="output"/);
+    }
+  }
+  core.setState(base); core.ui.tab = 'queue';
+  const a = renderMod.viewHtml('music');
+  core.setState(none);
+  assert.equal(renderMod.viewHtml('music'), a, 'disabled and absent ma blocks render the same');
+});
+
+test('S04 MA on, speaker on Lumitunes: toggle above Now Playing, local tabs stay, MA option explains why it is disabled', async () => {
+  const { core, renderMod } = await load();
+  resetMaUi(core.ui);
+  core.setState(s04State({ source: 'lumitunes' }));
+  let html = renderMod.viewHtml('music');
+  assert.match(html, /role="radiogroup"/);
+  assert.ok(html.indexOf('data-ma="source"') < html.indexOf('class="art"'), 'toggle is above Now Playing');
+  assert.match(html, /data-source="lumitunes"[^>]*>Lumitunes</);
+  assert.doesNotMatch(html, /data-source="music-assistant"[^>]*disabled/, 'connected and linked: MA option is enabled');
+  assert.match(html, /role="radio" aria-checked="false" data-act="maSource" data-source="music-assistant"/);
+  assert.match(html, /data-tab="library"[\s\S]*data-tab="sources"[\s\S]*data-tab="radio"[\s\S]*data-tab="queue"/, 'local tabs are unchanged');
+  assert.doesNotMatch(html, /data-act="maTab"/);
+  // not connected
+  core.setState(s04State({ source: 'lumitunes', ma: { status: { state: 'reconnecting', code: 'MA_UNREACHABLE', message: 'x', serverVersion: null, since: 0, attempt: 1, nextRetryAt: null } } }));
+  html = renderMod.viewHtml('music');
+  assert.match(html, /data-source="music-assistant" disabled aria-describedby="ma-reason"/);
+  assert.match(html, /id="ma-reason"[^>]*>Can&#39;t reach Music Assistant at that address - <a href="#settings">Settings<\/a>/);
+  // not linked
+  core.setState(s04State({ source: 'lumitunes', ma: { mapping: [{ source: 'lumitunes', device: 'main', playerId: null, playerName: null, how: null, ok: false }] } }));
+  core.S.ma.mapping[0].device = core.S.defaultDevice;
+  html = renderMod.viewHtml('music');
+  assert.match(html, /data-source="music-assistant" disabled/);
+  assert.match(html, /This speaker isn&#39;t linked to a Music Assistant player - <a href="#settings">Settings<\/a>/);
+  // too old
+  core.setState(s04State({ source: 'lumitunes', ma: { status: { state: 'failed', code: 'MA_VERSION_TOO_OLD', message: 'x', serverVersion: '2.4.0', since: 0, attempt: 0, nextRetryAt: null } } }));
+  html = renderMod.viewHtml('music');
+  assert.match(html, /Music Assistant 2\.4\.0 is too old for LiteTunes\. Update it to 2\.5\.0 or newer/);
+  assert.match(html, /data-source="music-assistant" disabled/);
+});
+
+test('S04 MA mode: Search / Library / Queue tabs, local tabs hidden, static speaker label, badges', async () => {
+  const { core, renderMod } = await load();
+  resetMaUi(core.ui);
+  core.setState(s04State());
+  const html = renderMod.viewHtml('music');
+  assert.deepEqual([...html.matchAll(/data-act="maTab" data-tab="(\w+)"/g)].map((m) => m[1]), ['search', 'library', 'queue']);
+  assert.doesNotMatch(html, /data-tab="(sources|radio)"|data-act="tab"|data-sheet="output"|data-act="playAll"/, 'local tabs and the output button are gone');
+  assert.match(html, /data-ma="speaker"[^>]*>[\s\S]*Music Assistant - Living room/);
+  assert.match(html, /role="radio" aria-checked="true" data-act="maSource" data-source="music-assistant"/);
+  assert.match(html, /data-live="masearch"/);
+  assert.match(html, /<li class="prov ">Spotify<\/li>/);
+  assert.match(html, /<li class="prov off">Apple Music<span class="sr"> \(unavailable\)<\/span><\/li>/);
+  assert.match(html, /class="badge prov-badge">Spotify</, 'now-playing provider badge');
+  assert.doesNotMatch(html, /undefined|\[object Object\]|NaN/);
+  // results with provider badges, grouped
+  core.ui.maQuery = 'beat';
+  core.ui.maResults = { query: 'beat', noProviders: false, results: {
+    tracks: [{ uri: 'spotify://track/1', mediaType: 'track', name: 'Beat It', artist: 'MJ', album: 'Thriller', art: 'https://i.test/a.jpg', provider: 'spotify', duration: 200 }],
+    albums: [], artists: [{ uri: 'apple_music://artist/9', mediaType: 'artist', name: 'Beat Club', artist: null, album: null, art: null, provider: 'apple_music', duration: null }], playlists: [], radios: [] } };
+  const r = renderMod.viewHtml('music');
+  assert.match(r, /<h2>Tracks<\/h2>/);
+  assert.match(r, /<h2>Artists<\/h2>/);
+  assert.doesNotMatch(r, /<h2>Albums<\/h2>/, 'empty groups are not shown');
+  assert.match(r, /Beat It[\s\S]*prov-badge">Spotify</);
+  assert.match(r, /Beat Club[\s\S]*prov-badge">Apple Music</, 'provider ids become names');
+  assert.match(r, /<img src="https:\/\/i\.test\/a\.jpg"/);
+  // queue tab lists the MaPlayer queue with remove and play-index
+  core.ui.maTab = 'queue';
+  core.S.player.queue = [{ source: 'ma', id: 'q1', uri: 'spotify://track/1', title: 'One', artist: 'A', album: 'B', duration: 10, art: null, provider: 'spotify', mediaType: 'track' }, { source: 'ma', id: 'q2', title: 'Two', artist: '', provider: 'apple_music' }];
+  core.S.player.index = 1;
+  const q = renderMod.viewHtml('music');
+  assert.equal(count(q, /data-act="playIndex"/g), 2);
+  assert.equal(count(q, /data-act="dequeue"/g), 2);
+  assert.match(q, /<li class="current">[\s\S]*Two/);
+  // library tab
+  core.ui.maTab = 'library'; core.ui.maLib = { items: [{ uri: 'spotify://playlist/1', mediaType: 'playlist', name: 'Mix', provider: 'spotify' }] };
+  const l = renderMod.viewHtml('music');
+  assert.deepEqual([...l.matchAll(/data-act="maKind" data-kind="(\w+)"/g)].map((m) => m[1]), ['playlists', 'radios', 'albums', 'artists', 'tracks']);
+  assert.match(l, /aria-pressed="true" data-act="maKind" data-kind="playlists"/);
+  assert.match(l, /Mix/);
+  resetMaUi(core.ui);
+});
+
+test('S04 empty states: no providers, no match, MA down, too old, and a search failure', async () => {
+  const { core, renderMod } = await load();
+  resetMaUi(core.ui);
+  // no providers configured: the explanation and a link to the web UI (http form of the saved URL, origin only)
+  core.setState(s04State({ ma: { providers: [] } }));
+  let html = renderMod.viewHtml('music');
+  assert.match(html, /Music Assistant has no music providers yet\. Add Spotify, Apple Music or others in Music Assistant, under Settings &gt; Providers\./);
+  assert.match(html, /<a class="btn" href="http:\/\/ma\.local:8095" target="_blank" rel="noopener noreferrer">Open Music Assistant<\/a>/);
+  assert.doesNotMatch(html, /data-live="masearch"/, 'nothing to search without providers');
+  core.ui.maTab = 'library';
+  assert.match(renderMod.viewHtml('music'), /no music providers yet/);
+  core.ui.maTab = 'search';
+  // the same message when the server answers noProviders
+  core.setState(s04State());
+  core.ui.maQuery = 'x'; core.ui.maResults = { query: 'x', noProviders: true, results: { tracks: [], albums: [], artists: [], playlists: [], radios: [] } };
+  assert.match(renderMod.viewHtml('music'), /no music providers yet/);
+  // no match, with the query escaped
+  core.ui.maQuery = HOSTILE; core.ui.maResults = { query: HOSTILE, noProviders: false, results: { tracks: [], albums: [], artists: [], playlists: [], radios: [] } };
+  html = renderMod.viewHtml('music');
+  assert.match(html, /No match found for "&lt;img src=x onerror=alert\(1\)&gt;&quot;&#39;&amp;&lt;script&gt;/);
+  assert.doesNotMatch(html, /<script|<img src=x/);
+  // a failed search shows the message, escaped
+  core.ui.maResults = null; core.ui.maError = HOSTILE;
+  html = renderMod.viewHtml('music');
+  assert.doesNotMatch(html, /<script|<img src=x/);
+  assert.match(html, /&lt;script&gt;/);
+  resetMaUi(core.ui);
+  // MA down while the speaker is on MA: status copy plus "Use Lumitunes instead"
+  core.setState(s04State({ ma: { status: { state: 'reconnecting', code: 'MA_UNREACHABLE', message: 'x', serverVersion: null, since: 0, attempt: 2, nextRetryAt: null } } }));
+  html = renderMod.viewHtml('music');
+  assert.match(html, /data-ma="down"/);
+  assert.match(html, /Can&#39;t reach Music Assistant at that address\./);
+  assert.match(html, /data-act="maSource" data-source="lumitunes">Use Lumitunes instead</);
+  assert.doesNotMatch(html, /data-live="masearch"/);
+  // too old
+  core.setState(s04State({ ma: { status: { state: 'failed', code: 'MA_VERSION_TOO_OLD', message: 'x', serverVersion: '2.4.0', since: 0, attempt: 0, nextRetryAt: null } } }));
+  html = renderMod.viewHtml('music');
+  assert.match(html, /data-ma="down"[\s\S]*Music Assistant 2\.4\.0 is too old for LiteTunes\. Update it to 2\.5\.0 or newer\./);
+  assert.match(html, /Use Lumitunes instead/);
+  // a saved URL that cannot be a link gives no link
+  core.setState(s04State({ ma: { providers: [], url: 'javascript:alert(1)' } }));
+  assert.doesNotMatch(renderMod.viewHtml('music'), /Open Music Assistant|javascript:/);
+});
+
+test('S04 hostile Music Assistant strings are escaped everywhere they render', async () => {
+  const { core, renderMod } = await load();
+  const { esc } = core;
+  resetMaUi(core.ui);
+  const evil = { uri: 'spotify://track/1', mediaType: 'track', name: HOSTILE, artist: HOSTILE, album: HOSTILE, art: 'javascript:alert(1)', provider: HOSTILE, duration: 5 };
+  const st = s04State({
+    ma: { providers: [{ id: 'p', name: HOSTILE, type: 'music', available: true }], mapping: [{ source: 'music-assistant', device: 'main', playerId: 'x', playerName: HOSTILE, how: 'udn', ok: true }] },
+    player: { provider: HOSTILE, output: { kind: 'ma', id: 'x', name: HOSTILE }, lastError: HOSTILE,
+      current: { source: 'ma', id: 'q', title: HOSTILE, artist: HOSTILE, album: HOSTILE, art: 'data:text/html,<script>alert(1)</script>', provider: HOSTILE },
+      queue: [{ source: 'ma', id: HOSTILE, title: HOSTILE, artist: HOSTILE, art: '" onerror="alert(1)', provider: HOSTILE }], index: 0 },
+  });
+  core.setState(st);
+  const results = { query: 'q', noProviders: false, results: { tracks: [evil], albums: [{ ...evil, mediaType: 'album' }], artists: [{ ...evil, mediaType: 'artist' }], playlists: [{ ...evil, mediaType: 'playlist' }], radios: [{ ...evil, mediaType: 'radio' }] } };
+  for (const tab of ['search', 'library', 'queue']) {
+    core.ui.maTab = tab; core.ui.maResults = results; core.ui.maLib = { items: [evil] }; core.ui.maQuery = HOSTILE;
+    const html = renderMod.viewHtml('music');
+    assert.doesNotMatch(html, /<script/, `${tab}: raw <script`);
+    assert.doesNotMatch(html, /<img src=x/, `${tab}: raw <img from a name`);
+    assert.doesNotMatch(html, /src="javascript:|src="data:/i, `${tab}: unsafe art`);
+    // Once the escaped hostile text itself is removed, no attribute or tag from it may remain.
+    const pretty = HOSTILE.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+    const clean = html.split(esc(HOSTILE)).join('').split(esc(pretty)).join('');
+    assert.doesNotMatch(clean, /onerror/i, `${tab}: attribute injection`);
+    assert.ok(html.includes('&lt;script&gt;'), `${tab}: the hostile text is shown, escaped`);
+  }
+  // the action sheet
+  core.ui.sheet = { type: 'maitem', item: evil };
+  const doc = fakeDocument();
+  stubGlobal('document', doc); stubGlobal('CSS', { escape: (x) => x });
+  try {
+    renderMod.renderSheet();
+    const sheet = doc.els['#sheet'].innerHTML;
+    assert.doesNotMatch(sheet, /<script|<img src=x/i);
+    assert.doesNotMatch(sheet.split(esc(HOSTILE)).join(''), /onerror/i);
+    assert.ok(sheet.includes('&lt;script&gt;'));
+  } finally { delete globalThis.document; delete globalThis.CSS; core.ui.sheet = null; }
+  resetMaUi(core.ui);
+});
+
+/** Just enough DOM for renderSheet(): records what is written to #sheet. */
+function fakeDocument() {
+  const els = {};
+  const mk = (sel) => (els[sel] ??= {
+    hidden: true, innerHTML: '', dataset: {}, contains: () => false, setAttribute() {}, removeAttribute() {}, focus() {},
+    querySelector: () => null, querySelectorAll: () => [],
+  });
+  return { els, activeElement: null, querySelector: (sel) => mk(sel) };
+}
+
+test('S04 action sheet offers the right actions per item type', async () => {
+  const { core, renderMod, viewMods } = await load();
+  const { itemActions } = viewMods['js/views/ma-music.js'];
+  const names = (t) => itemActions({ mediaType: t }).map(([m]) => m);
+  assert.deepEqual(names('track'), ['now', 'next', 'add', 'radio']);
+  assert.deepEqual(names('album'), ['now', 'next', 'add', 'radio']);
+  assert.deepEqual(names('playlist'), ['now', 'next', 'add', 'radio']);
+  assert.deepEqual(names('artist'), ['now', 'radio'], 'artists: no play next / add');
+  assert.deepEqual(names('radio'), ['now', 'next', 'add'], 'radio stations: no start radio');
+  core.setState(s04State());
+  const doc = fakeDocument();
+  stubGlobal('document', doc); stubGlobal('CSS', { escape: (x) => x });
+  try {
+    core.ui.sheet = { type: 'maitem', item: { uri: 'spotify://track/1', mediaType: 'track', name: 'Song', artist: 'Me', provider: 'spotify' } };
+    renderMod.renderSheet();
+    const html = doc.els['#sheet'].innerHTML;
+    assert.deepEqual([...html.matchAll(/data-act="maPlay" data-mode="(\w+)"/g)].map((m) => m[1]), ['now', 'next', 'add', 'radio']);
+    for (const label of ['Play now', 'Play next', 'Add to queue', 'Start radio']) assert.ok(html.includes(label), label);
+    assert.match(html, /<h3>Song<\/h3>/);
+  } finally { delete globalThis.document; delete globalThis.CSS; core.ui.sheet = null; }
+});
+
+test('S04 scene editor: the Music Assistant step types, only offered when MA is on', async () => {
+  const { core, renderMod, viewMods } = await load();
+  const routines = viewMods['js/views/routines.js'];
+  assert.ok(!routines.loadError, routines.loadError?.message);
+  const doc = fakeDocument();
+  stubGlobal('document', doc); stubGlobal('CSS', { escape: (x) => x });
+  const open = (draft) => { core.ui.sheet = { type: 'editor', kind: 'scenes', draft }; renderMod.renderSheet(); return doc.els['#sheet'].innerHTML; };
+  const field = (name, value, extra = {}) => ({ dataset: { ...name }, value, ...extra });
+  try {
+    core.setState(singleUnitState(maFixture({})));
+    let html = open({ name: 'x', actions: [{ type: 'power', on: true }] });
+    for (const label of ['Play on Music Assistant', 'Music Assistant transport', 'Music Assistant volume']) assert.ok(html.includes(label), `${label} offered with MA on`);
+    core.setState(singleUnitState(maFixture({}, { enabled: false })));
+    html = open({ name: 'x', actions: [{ type: 'power', on: true }] });
+    assert.doesNotMatch(html, /Music Assistant/, 'MA step types are hidden with MA off');
+    core.setState(singleUnitState(undefined));
+    delete core.S.ma;
+    assert.doesNotMatch(open({ name: 'x', actions: [{ type: 'power', on: true }] }), /Music Assistant/);
+    html = open({ name: 'x', actions: [{ type: 'maVolume', value: 20 }] });
+    assert.ok(html.includes('<option value="maVolume" selected>'), 'a saved MA step stays editable with MA off');
+    core.setState(singleUnitState(maFixture({})));
+
+    // choosing each type gives a draft step the server accepts, and the matching editor
+    const draft = { name: 'x', actions: [{ type: 'power', on: true }] };
+    open(draft);
+    routines.handleChange(field({ atype: '0' }, 'maPlay'));
+    assert.deepEqual(draft.actions[0], { type: 'maPlay', uri: '' });
+    html = doc.els['#sheet'].innerHTML;
+    assert.match(html, /data-k="uri"/); assert.match(html, /data-k="enqueue"/); assert.match(html, /data-k="radioMode"/);
+    routines.handleInput(field({ ap: '0', k: 'uri' }, 'spotify://playlist/abc'));
+    routines.handleInput(field({ ap: '0', k: 'enqueue' }, 'true'));
+    routines.handleInput(field({ ap: '0', k: 'radioMode' }, 'true'));
+    assert.deepEqual(draft.actions[0], { type: 'maPlay', uri: 'spotify://playlist/abc', enqueue: true, radioMode: true });
+    routines.handleInput(field({ ap: '0', k: 'enqueue' }, 'false'));
+    assert.ok(!('enqueue' in draft.actions[0]), 'an off boolean is left out of the payload');
+
+    routines.handleChange(field({ atype: '0' }, 'maTransport'));
+    assert.deepEqual(draft.actions[0], { type: 'maTransport', action: 'toggle' });
+    html = doc.els['#sheet'].innerHTML;
+    for (const v of ['play', 'pause', 'toggle', 'stop', 'next', 'prev', 'seek']) assert.ok(html.includes(`<option value="${v}"`), `transport ${v}`);
+    assert.doesNotMatch(html, /data-k="seconds"/, 'seconds only for seek');
+    routines.handleInput(field({ ap: '0', k: 'action' }, 'seek'));
+    assert.equal(draft.actions[0].action, 'seek');
+    assert.equal(draft.actions[0].seconds, 0);
+    assert.match(doc.els['#sheet'].innerHTML, /data-k="seconds"/);
+    routines.handleInput(field({ ap: '0', k: 'seconds' }, '90'));
+    assert.equal(draft.actions[0].seconds, 90, 'seconds is a number');
+    routines.handleInput(field({ ap: '0', k: 'action' }, 'next'));
+    assert.deepEqual(draft.actions[0], { type: 'maTransport', action: 'next' }, 'seconds dropped when not seeking (the server rejects it)');
+
+    routines.handleChange(field({ atype: '0' }, 'maVolume'));
+    assert.deepEqual(draft.actions[0], { type: 'maVolume', value: 30 });
+    routines.handleInput(field({ ap: '0', k: 'value' }, '55'));
+    assert.equal(draft.actions[0].value, 55);
+    assert.match(doc.els['#sheet'].innerHTML, /data-k="value"/);
+    // switching back to a non-MA type drops the MA fields
+    routines.handleChange(field({ atype: '0' }, 'power'));
+    assert.deepEqual(draft.actions[0], { type: 'power' });
+  } finally { delete globalThis.document; delete globalThis.CSS; core.ui.sheet = null; }
+});
+
+test('S04 MA step types are device-routed in a multi-unit editor and the new files are wired', () => {
+  const r = read(path.join(PUBLIC, 'js/views/routines.js'));
+  assert.match(r, /DEVICE_STEPS = \[[^\]]*'maPlay'[^\]]*'maTransport'[^\]]*'maVolume'/, 'MA steps take a device like the other device steps');
+  assert.ok(shellList().includes('/js/views/ma-music.js'), 'SHELL lists ma-music.js');
+  const music = read(path.join(PUBLIC, 'js/views/music.js'));
+  assert.ok(importSpecs(music).includes('./ma-music.js'), 'music.js loads ma-music.js, so its actions register');
+  const mm = read(path.join(PUBLIC, 'js/views/ma-music.js'));
+  assert.doesNotMatch(mm, /innerHTML\s*=(?!=)[^;]*\$\{(?!esc\()/, 'no raw interpolation into innerHTML assignments');
+});
+
+// A single source of truth: the MA views read S, never a second store.
+test('S04 ma-music.js keeps no copy of server state', () => {
+  const mm = read(path.join(PUBLIC, 'js/views/ma-music.js'));
+  assert.doesNotMatch(mm, /localStorage|sessionStorage|new WebSocket/);
 });

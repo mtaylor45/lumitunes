@@ -1,5 +1,5 @@
 // Routines view: scenes, schedules and the step editor sheet.
-import { esc, S, ui, api, post, toast } from '../core.js';
+import { esc, S, ui, api, post, toast, maEnabled } from '../core.js';
 import { icon } from '../icons.js';
 import { registerView, registerSheet, registerActions, renderSheet, openSheet, closeSheet } from '../render.js';
 import { multi, unitById, groupById } from '../target.js';
@@ -26,7 +26,7 @@ function viewRoutines() {
 }
 
 // Steps the server routes by device (UX spec 8). Music, scene and wait steps ignore it, so they never show it.
-const DEVICE_STEPS = ['power', 'effect', 'relay', 'relaysAll', 'sleep'];
+const DEVICE_STEPS = ['power', 'effect', 'relay', 'relaysAll', 'sleep', 'maPlay', 'maTransport', 'maVolume'];
 // Names shown in a step come from one unit: its own device, the first member of a group, or the first device for All.
 function namesUnit(dev) {
   if (!dev) return S.devices.find((u) => u.id === S.defaultDevice) ?? S.devices[0];
@@ -42,7 +42,14 @@ function relayChoices(dev) {
 const ACTION_TYPES = {
   power: 'Light power', effect: 'Light effect', relay: 'Socket', relaysAll: 'All sockets', play: 'Play music', stop: 'Stop music',
   volume: 'Set volume', volumeRamp: 'Fade volume', sleep: 'Sleep timer', scene: 'Run scene', wait: 'Wait',
+  maPlay: 'Play on Music Assistant', maTransport: 'Music Assistant transport', maVolume: 'Music Assistant volume',
 };
+const MA_STEPS = ['maPlay', 'maTransport', 'maVolume'];
+// New steps start with values the server accepts (a select shows its first option even when the draft has no value).
+const STEP_DEFAULTS = { maPlay: () => ({ uri: '' }), maTransport: () => ({ action: 'toggle' }), maVolume: () => ({ value: 30 }) };
+const MA_TRANSPORT = [['play', 'Play'], ['pause', 'Pause'], ['toggle', 'Play or pause'], ['stop', 'Stop'], ['next', 'Next track'], ['prev', 'Previous track'], ['seek', 'Seek to…']];
+// The Music Assistant step types are offered only when Music Assistant is on (or a saved step already uses one).
+const typeChoices = (a) => Object.entries(ACTION_TYPES).filter(([k]) => !MA_STEPS.includes(k) || maEnabled() || a.type === k);
 function actionParams(a, i) {
   const sel = (name, opts, val) => `<select data-ap="${i}" data-k="${name}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(val) === String(v) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   const num = (name, val, ph) => `<input type="number" data-ap="${i}" data-k="${name}" value="${esc(val ?? '')}" placeholder="${ph}">`;
@@ -56,6 +63,10 @@ function actionParams(a, i) {
     case 'sleep': return num('minutes', a.minutes, 'minutes');
     case 'scene': return sel('id', S.scenes.map((s) => [s.id, s.name]), a.id);
     case 'wait': return num('seconds', a.seconds, 'seconds');
+    case 'maPlay': return `<div class="stack"><input type="text" data-ap="${i}" data-k="uri" value="${esc(a.uri || '')}" placeholder="spotify://playlist/…" aria-label="Music Assistant link" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="row">${sel('enqueue', [['false', 'Replace the queue'], ['true', 'Add to the queue']], !!a.enqueue)}${sel('radioMode', [['false', 'Play it'], ['true', 'Start radio']], !!a.radioMode)}</div></div>`;
+    case 'maTransport': return `<div class="row">${sel('action', MA_TRANSPORT, a.action)}${a.action === 'seek' ? num('seconds', a.seconds, 'seconds') : ''}</div>`;
+    case 'maVolume': return num('value', a.value, '0–100');
     default: return '<span></span>';
   }
 }
@@ -89,7 +100,7 @@ function sheetEditor() {
         <div class="days" role="group" aria-label="Days">${DAYS.map((l, d) => `<button type="button" aria-pressed="${(e.days || []).includes(d)}" aria-label="${DAY_NAMES[d]}" data-act="day" data-day="${d}">${l}</button>`).join('')}</div>
         <p class="muted small" style="margin:0">${describeDays(e.days)}</p>` : ''}
       <h2 style="margin-top:8px">Steps</h2>
-      ${e.actions.map((a, i) => `<div class="action-row"><select data-atype="${i}" aria-label="Step ${i + 1}">${Object.entries(ACTION_TYPES).map(([k, l]) => `<option value="${k}" ${a.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>${actionParams(a, i)}<button class="icon-btn" data-act="delAction" data-i="${i}" aria-label="Remove step">${icon('x')}</button></div>${stepTarget(a, i)}`).join('')}
+      ${e.actions.map((a, i) => `<div class="action-row${MA_STEPS.includes(a.type) ? ' ma-step' : ''}"><select data-atype="${i}" aria-label="Step ${i + 1}">${typeChoices(a).map(([k, l]) => `<option value="${k}" ${a.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>${actionParams(a, i)}<button class="icon-btn" data-act="delAction" data-i="${i}" aria-label="Remove step">${icon('x')}</button></div>${stepTarget(a, i)}`).join('')}
       <button class="btn" data-act="addAction">${icon('plus')} Add step</button>
       <div class="row"><button class="btn primary grow" data-act="saveEditor">Save</button>${e.id ? `<button class="btn danger" data-act="deleteEditor">${icon('trash')}</button>` : ''}</div>
     </div>`;
@@ -112,8 +123,10 @@ export function handleInput(el) {
     if (el.dataset.ap !== undefined) {
       const a = d.actions[Number(el.dataset.ap)];
       const k = el.dataset.k;
-      a[k] = k === 'on' ? el.value === 'true' : ['n', 'ch', 'value', 'to', 'minutes', 'seconds'].includes(k) ? Number(el.value) : el.value;
+      a[k] = ['on', 'enqueue', 'radioMode'].includes(k) ? el.value === 'true' : ['n', 'ch', 'value', 'to', 'minutes', 'seconds'].includes(k) ? Number(el.value) : el.value;
       if (k === 'source') renderSheet();
+      if (a.type === 'maPlay' && !a[k] && ['enqueue', 'radioMode'].includes(k)) delete a[k]; // optional booleans stay out of the payload when off
+      if (a.type === 'maTransport' && k === 'action') { if (a.action !== 'seek') delete a.seconds; else a.seconds ??= 0; renderSheet(); }
     }
     if (el.dataset.astagger !== undefined) {
       const a = d.actions[Number(el.dataset.astagger)];
@@ -127,7 +140,7 @@ export function handleChange(el) {
   if (el.dataset.atype !== undefined) {
     // A new step type keeps the device only if the new type supports one.
     const i = Number(el.dataset.atype); const prev = ui.sheet.draft.actions[i];
-    const next = { type: el.value };
+    const next = { type: el.value, ...(STEP_DEFAULTS[el.value]?.() ?? {}) };
     if (DEVICE_STEPS.includes(el.value) && prev.device !== undefined) next.device = prev.device;
     ui.sheet.draft.actions[i] = next; renderSheet();
   }
@@ -152,6 +165,7 @@ registerActions({
   saveEditor: async () => {
     const { kind, draft } = ui.sheet;
     if (!draft.name?.trim()) { toast('Give it a name', true); return; }
+    if (draft.actions.some((a) => a.type === 'maPlay' && !a.uri?.trim())) { toast('Enter a Music Assistant link like spotify://playlist/…', true); return; }
     await (draft.id ? api('PUT', `/api/${kind}/${encodeURIComponent(draft.id)}`, draft) : post(`/api/${kind}`, draft));
     closeSheet(); toast('Saved');
   },
