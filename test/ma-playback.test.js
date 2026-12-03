@@ -81,6 +81,21 @@ test('S04 Player.releaseRenderer: exactly one Stop, status stopped, queue kept, 
   await rejects409(() => p.play(), 'passive after release');
 });
 
+test('S04 Player.releaseRenderer during an in-flight playIndex: the release Stop is the last renderer call, no SetAVTransportURI/Play after it', async (t) => {
+  const { p, calls } = await passivePlayer(t);
+  p.setQueue([ONE, { ...ONE, id: 'y' }], { play: false });
+  const n = calls().length;
+  const playing = p.playIndex(0); // not awaited: Music Assistant takes the speaker while this is in flight
+  await p.releaseRenderer();
+  await playing.catch(() => {});
+  const after = calls(n).filter((a) => MUTATING.includes(a));
+  assert.equal(after.at(-1), 'Stop', `the release Stop must be last, got ${JSON.stringify(after)}`);
+  assert.ok(!after.includes('Play'), `no Play may reach the renderer, got ${JSON.stringify(after)}`);
+  assert.equal(p.status, 'stopped');
+  assert.equal(p.passive, true);
+  assert.equal(p.lastError, null, 'a handover is not an error');
+});
+
 test('S04 a passive Player does not poll the renderer and setOutput skips the old-renderer Stop', async (t) => {
   const { p, sim, desc, calls } = await passivePlayer(t);
   p.setQueue([ONE], { play: false });

@@ -81,7 +81,12 @@ export class Player extends EventEmitter {
   async releaseRenderer() {
     this.userStopped = true; // the poll must not read the Stop below as "track ended"
     this.cancelRamp();
-    if (!this.passive) {
+    const wasPassive = this.passive;
+    // Go passive first so a playIndex already in flight stops before its next renderer call, then let it
+    // settle, so the Stop below is the last thing Lumitunes ever sends.
+    this.passive = true;
+    await this.#inflight?.catch(() => {});
+    if (!wasPassive) {
       try {
         if (this.output?.kind === 'pcm') await this.pcm.stop();
         else if (this.renderer) await this.renderer.stop();
@@ -137,7 +142,16 @@ export class Player extends EventEmitter {
     if (!this.output) throw new Error('No speaker selected. Open Music → Output to pick one.');
   }
 
-  async playIndex(i) {
+  #inflight = null;
+
+  playIndex(i) {
+    const run = this.#playIndex(i);
+    this.#inflight = run;
+    run.catch(() => {}).finally(() => { if (this.#inflight === run) this.#inflight = null; });
+    return run;
+  }
+
+  async #playIndex(i) {
     this.#guard();
     this.#requireOutput();
     if (i < 0 || i >= this.queue.length) return;
@@ -151,15 +165,18 @@ export class Player extends EventEmitter {
         await this.pcm.play(track.file || track.url, { sampleRate: track.sampleRate || 44100 });
       } else {
         // Same sequence as the original app: Stop → SetAVTransportURI → Play.
+        // Re-check between calls: Music Assistant may have taken the speaker while we awaited.
         await this.renderer.stop().catch(() => {});
+        this.#guard();
         await this.renderer.setUri(track);
+        this.#guard();
         await this.renderer.play();
       }
       this.status = 'playing';
       this.startedAt = Date.now();
     } catch (e) {
       this.status = 'stopped';
-      this.#fail(e);
+      if (!(e instanceof PassiveError)) this.#fail(e); // handed over mid-play: not an error to show
       throw e;
     } finally {
       this.busy = false;

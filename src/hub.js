@@ -122,7 +122,9 @@ export class Hub extends EventEmitter {
       clearTimeout(t);
     } else {
       if (this.effectiveSource(deviceId) === 'music-assistant') {
-        try { await this.ma.maPlayer(deviceId).stop({ timeoutMs: 3000 }); } catch { warnings.push('MA_STOP_FAILED'); } // never strand the user
+        const mp = this.ma.maPlayer(deviceId);
+        mp.cancelRamp(); // a fade or volumeRamp on Music Assistant must not keep fighting the new owner
+        try { await mp.stop({ timeoutMs: 3000 }); } catch { warnings.push('MA_STOP_FAILED'); } // never strand the user
       }
       cfg.sources[deviceId] = 'lumitunes';
       this.store.save();

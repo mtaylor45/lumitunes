@@ -86,6 +86,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Handing the speaker to Music Assistant while a Lumitunes track is starting can no longer let that track's commands reach the speaker afterwards.
+- Switching a speaker back to Lumitunes stops any volume fade still running on Music Assistant.
+
 - Pending Music Assistant requests are rejected when the connection drops or a send fails, so
   they no longer hang until their timeout.
 - Restarting the Music Assistant client is serialised. Two quick settings saves leave one

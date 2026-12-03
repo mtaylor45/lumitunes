@@ -671,10 +671,10 @@
     {
       "id": "S04",
       "title": "Music Assistant II: playback, output ownership, search",
-      "status": "in_progress",
+      "status": "done",
       "hardStop": false,
       "startedAt": "2026-12-03T12:04:27Z",
-      "completedAt": null,
+      "completedAt": "2026-12-03T18:09:06Z",
       "baseCommit": "bf9bacaaaeb553668e869abdd60792aa13516d96",
       "pr": null,
       "agentDispatches": [
@@ -863,9 +863,16 @@
         "A maPlay that reaches MA switches the unit to MA even if play_media then fails (no rollback); matches the route behaviour.",
         "Two ma-actions test bugs fixed by orchestrator: compare to default scenes/schedules instead of []; 'never flips' compares to the source before the MA-down block.",
         "Only the default unit drives the global Player's passive mode; other units switch only their MaPlayer.",
-        "GET /api/ma/queue for a unit not on MA: 409 MA_NOT_ACTIVE (new code). Search with no cached providers returns noProviders without calling MA."
+        "GET /api/ma/queue for a unit not on MA: 409 MA_NOT_ACTIVE (new code). Search with no cached providers returns noProviders without calling MA.",
+        "At close: 368 tests; one unidentified failure in ~15 full runs, not reproduced in 8 targeted reruns; carried to S05."
       ],
-      "reviews": []
+      "reviews": [
+        {
+          "at": "2026-12-03T18:09:06Z",
+          "verdict": "PASS",
+          "notes": "Two mediums fixed by orchestrator: in-flight playIndex could reach the renderer after releaseRenderer (now passive-first + await in-flight + re-check between calls; test fails without the fix); MA volume ramp now cancelled on switch to Lumitunes (no dedicated test, carried). Lows carried to S05."
+        }
+      ]
     },
     {
       "id": "S05",

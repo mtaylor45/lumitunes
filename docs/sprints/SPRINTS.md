@@ -139,6 +139,15 @@ Roadmap: B2 (model). Goal: one switch changes the season.
 Acceptance criteria: a Halloween profile switches to Christmas in one call, and scenes and
 schedules change with it. An imported pack asks for role mapping and then runs.
 
+Carried from S04: close the few-ms gap between `effectiveSource` flipping and `Player.passive`
+flipping when MA settings are saved mid-play (a poll-driven advance could reach the renderer);
+a hub-level test that switching to Lumitunes cancels a running MA volume ramp (fixed in S04,
+covered only by review); identify an unnamed flake (1 failure in ~15 full runs at the S04 close;
+CI keeps the `# tests` total visible); `volumeRamp`/sleep-fade bind the player at fire time
+(document or bind at start); rate limiting for `/api/ma/search` and `/api/ma/queue/play` before
+guest access; UX lows in `docs/sprints/ux/S04-review.md` (28 px sliders, chip overflow, toast
+overlap, 11 px badges); the frontend test flush is a workaround, find the real cause.
+
 ## S06 · Seasonal II: yard map, wiring wizard, walk test, Effect lab
 
 Roadmap: B2 (UI), B10. Goal: setup day is quick and catches wiring mistakes.
