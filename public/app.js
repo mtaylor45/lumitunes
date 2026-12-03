@@ -1,11 +1,12 @@
 // Lumitunes web UI — no build step, plain ES modules. Entry point: the only module that touches the DOM at load time.
 import { $, fmt, S, setState, ui, token, initToken, player, livePos, pct, route } from './js/core.js';
-import { actions, forms, render, renderView, closeSheet, openSheet } from './js/render.js';
+import { actions, forms, render, renderView, closeSheet, openSheet, trapFocus } from './js/render.js';
 import './js/views/home.js';
 import './js/views/light.js';
 import { loadLibrary, handleInput as musicInput, handleChange as musicChange } from './js/views/music.js';
 import { handleInput as routinesInput, handleChange as routinesChange } from './js/views/routines.js';
-import { handleChange as settingsChange } from './js/views/settings.js';
+import { handleChange as settingsChange, handleInput as settingsInput } from './js/views/settings.js';
+import { tickMa } from './js/views/ma.js';
 import { handleField, handleBlur, handleToggle } from './js/views/devices.js';
 
 initToken();
@@ -34,6 +35,7 @@ function showOffline(off) {
 
 setInterval(() => {
   if (!S) return;
+  tickMa();
   const p = player();
   if (p.status !== 'playing' || ui.interacting) return;
   const pos = livePos();
@@ -56,6 +58,7 @@ document.addEventListener('click', async (ev) => {
 
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && ui.sheet) closeSheet();
+  trapFocus(ev);
   if (ev.key === ' ' && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement?.tagName)) { ev.preventDefault(); actions.toggle(); }
 });
 
@@ -67,6 +70,7 @@ document.addEventListener('input', (ev) => {
   if (el.type === 'range') el.style.setProperty('--p', `${pct(el.value, el.max)}%`);
   musicInput(el);
   routinesInput(el);
+  settingsInput(el);
   handleField(el);
 });
 document.addEventListener('change', async (ev) => {

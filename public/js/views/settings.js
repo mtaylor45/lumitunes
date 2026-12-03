@@ -4,6 +4,7 @@ import { icon } from '../icons.js';
 import { registerView, registerActions, registerForm } from '../render.js';
 import { multi } from '../target.js';
 import { devicesCard } from './devices.js';
+import { maCard, maInput, maMapChange } from './ma.js';
 
 function deviceCard(d) {
   return `<h2>Device</h2>
@@ -33,6 +34,7 @@ function viewSettings() {
       <label class="field"><span>Media URL the speaker uses to reach this server (leave blank to detect it automatically)</span><input type="url" data-setting="publicBaseUrl" value="${esc(S.settings.publicBaseUrl)}" placeholder="${esc(S.settings.baseUrl)}"></label>
       <button class="btn" data-act="sheet" data-sheet="output">${icon('speaker')} Speakers &amp; outputs</button>
     </div>
+    ${maCard()}
     <h2>Advanced</h2>
     <div class="card stack">
       <div class="row between"><span>Show GPIO controls</span><button class="switch" role="switch" aria-checked="${S.showGpio}" data-act="showGpio" aria-label="Show GPIO"></button></div>
@@ -46,9 +48,13 @@ function viewSettings() {
 
 // Delegated change handler, called from app.js.
 export async function handleChange(el) {
+    if ('maMap' in el.dataset) return maMapChange(el);
     if (el.dataset.relayName) await api('PUT', `/api/relay-config/${el.dataset.relayName}`, { name: el.value });
     if (el.dataset.setting) await api('PUT', '/api/settings', { [el.dataset.setting]: el.value });
 }
+
+// Delegated input handler (every keystroke), called from app.js. Only the MA form uses it.
+export function handleInput(el) { maInput(el); }
 
 registerView('settings', viewSettings);
 registerForm('device', async (f) => {

@@ -68,17 +68,27 @@ export function closeSheet() {
   if (back?.isConnected) back.focus({ preventScroll: true });
 }
 
+// Views that hold the DOM while the user has unsaved input (e.g. the Music Assistant form). Each hold is a
+// function returning true while it applies. A /ws refresh then skips the rebuild instead of wiping the input.
+const holds = [];
+export function holdView(fn) { holds.push(fn); }
+
 // ------------------------------------------------------------------ render
+// The markup for a route, without touching the DOM. Also the test hook for the single-unit render check.
+export function viewHtml(route) {
+  const v = views[route] || views.home;
+  return v();
+}
+
 export function renderView() {
   if (!S) return;
-  const v = views[route()] || views.home;
   const view = $('#view');
-  view.innerHTML = v();
-  if (ui.focusRow) {
-    const row = view.querySelector(`[data-row="${CSS.escape(ui.focusRow)}"]`);
-    ui.focusRow = null;
-    row?.focus({ preventScroll: true });
-  }
+  // Keep focus on the control that had it (by data-row) when the view is rebuilt from a /ws refresh.
+  const had = view.contains(document.activeElement) ? document.activeElement.dataset.row : undefined;
+  view.innerHTML = viewHtml(route());
+  const want = ui.focusRow ?? had;
+  ui.focusRow = null;
+  if (want) view.querySelector(`[data-row="${CSS.escape(want)}"]`)?.focus({ preventScroll: true });
 }
 
 export function renderMini() {
@@ -126,7 +136,29 @@ export function render() {
   renderMini();
   // Don't rebuild the view under the user's fingers or while they're typing.
   const a = document.activeElement;
-  const typing = a && $('#view').contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== 'range';
-  if (!ui.interacting && !typing) renderView();
+  // The Music Assistant player picker is not typing: it applies on change, so a /ws refresh may rebuild it.
+  const typing = a && $('#view').contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && a.type !== 'range' && !a.dataset.maMap;
+  const held = holds.some((fn) => fn());
+  if (!ui.interacting && !typing && !held) renderView();
   if (ui.sheet && ['timer', 'output', 'switcher'].includes(ui.sheet.type)) renderSheet();
+}
+
+// ------------------------------------------------------------------ sheet focus trap
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// Index to focus after Tab (or Shift+Tab) inside a list of `count` items. index -1 means focus is outside the list.
+// Returns -1 when there is nothing to focus.
+export function nextFocusIndex(count, index, shift) {
+  if (count <= 0) return -1;
+  if (index < 0 || index >= count) return shift ? count - 1 : 0;
+  return shift ? (index - 1 + count) % count : (index + 1) % count;
+}
+
+// Keeps Tab inside the open sheet. Called from the document keydown listener in app.js. Does nothing with no sheet.
+export function trapFocus(ev) {
+  if (ev.key !== 'Tab' || !ui.sheet) return;
+  const items = [...$('#sheet').querySelectorAll(FOCUSABLE)];
+  ev.preventDefault();
+  const n = nextFocusIndex(items.length, items.indexOf(document.activeElement), ev.shiftKey);
+  if (n >= 0) items[n].focus();
 }
