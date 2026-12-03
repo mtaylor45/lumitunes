@@ -99,7 +99,8 @@ export class Unit extends EventEmitter {
     };
   }
 
-  dispose() { this.client.close(); }
+  /** Marks the unit removed so a pending fan-out or sleep timer never re-opens its socket. */
+  dispose() { this.disposed = true; this.client.close(); }
 }
 
 /** `device` value -> [{unit, offsetMs}] in fire order. See docs/sprints/designs/S02.md section 2. */
@@ -127,14 +128,16 @@ export function resolveTargets(device, { units, groups = [], defaultId, staggerM
  */
 export async function fanOut(targets, fn, { timers = new Set() } = {}) {
   const t0 = performance.now();
+  // A unit removed after this fan-out started is skipped rather than reviving its closed socket.
+  const call = async (unit) => { if (!unit.disposed) return fn(unit); };
   const runs = targets.map(({ unit, offsetMs }) => {
     const delay = Math.max(0, t0 + offsetMs - performance.now());
     // Offset 0 fires synchronously: no timer lateness, in target order.
-    if (offsetMs <= 0 || delay <= 0) return (async () => fn(unit))();
+    if (offsetMs <= 0 || delay <= 0) return call(unit);
     return new Promise((resolve, reject) => {
       const h = setTimeout(() => {
         timers.delete(h);
-        (async () => fn(unit))().then(resolve, reject);
+        call(unit).then(resolve, reject);
       }, delay);
       timers.add(h);
     });

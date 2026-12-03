@@ -246,7 +246,12 @@ export class Hub extends EventEmitter {
     return this.snapshotUnit(unit);
   }
 
-  reconfigureDevice(patch) { return this.updateUnit(this.defaultUnit.id, patch); }
+  reconfigureDevice(patch) {
+    // v0.1 PUT /api/settings posted name: '' when the field was cleared; keep the current name, not a 400.
+    const p = { ...patch };
+    if (typeof p.name === 'string' && !p.name.trim()) delete p.name;
+    return this.updateUnit(this.defaultUnit.id, p);
+  }
 
   removeUnit(id) {
     const unit = this.unit(id);
