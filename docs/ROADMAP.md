@@ -107,7 +107,7 @@ With MA selected, it shows MA's queue, MA's search across providers, and provide
 |---|---|---|
 | **Spotify** | Spotify music provider. Separately, MA's **Spotify Connect** plugin can make the LiteTunes appear as a target inside the Spotify app. | Needs Spotify **Premium**. Spotify's public audio-features and audio-analysis endpoints are closed to new apps, so don't plan on Spotify beat data. Do our own analysis (B4). |
 | **Apple Music** | Apple Music music provider | Needs a subscription and an in-MA login. The provider has been marked beta. Treat it as best-effort. |
-| **Pandora** | **Confirm that the pinned MA release ships a Pandora provider before committing to this.** | Pandora has no official public API. If MA lacks the provider, Lumitunes won't build one. Document it as unsupported, or as "cast from the phone via MA's AirPlay/Spotify Connect-style receivers if available". |
+| **Pandora** | **Unverified: not yet confirmed that the pinned MA release ships a Pandora provider. Confirm before committing to this (human check in `docs/sprints/HUMAN_CHECKS.md`).** | Pandora has no official public API. If MA lacks the provider, Lumitunes won't build one. Document it as unsupported, or as "cast from the phone via MA's AirPlay/Spotify Connect-style receivers if available". |
 | Also available | TuneIn and radio, YouTube Music, Tidal, Qobuz, Deezer, SoundCloud, Plex, Jellyfin, Subsonic, local files | These come with MA at no extra cost. Market them as "anything Music Assistant can play". |
 
 **Licensing note for public displays:** music that drive-by visitors hear can count as public

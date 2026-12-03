@@ -24,6 +24,7 @@ length, internet radio, DLNA library browsing and a real play queue.
 | Sockets 1–6 | ✓ | ✓ named, hide the unused ones |
 | GPIO 14/16/22 | Hidden tab | Advanced settings |
 | Music on the speaker (DLNA) | Phone's own songs only | Server music folder, any DLNA media server, internet radio, URLs |
+| Spotify, Apple Music and other streaming | – | Optional, through [Music Assistant](#music-assistant-optional), per speaker |
 | Play modes | Sequential, repeat one, shuffle | Once, repeat all, repeat one, shuffle, editable queue |
 | Auto-advance | Timer guess | Polls the renderer's transport state |
 | Scenes | – | One tap: light, sockets, volume, music |
@@ -100,9 +101,12 @@ Data saved by v0.1 is upgraded to the new format on first start, and the old fil
 
 ## Music Assistant (optional)
 
-Lumitunes can connect to a [Music Assistant](https://music-assistant.io/) (MA) server and link
-each LiteTunes unit to an MA player. This release sets up the connection and the link only.
-Playback through MA is not available yet.
+Lumitunes can connect to a [Music Assistant](https://music-assistant.io/) (MA) server and play
+through it. MA does the streaming: Spotify, Apple Music and the other services are MA music
+providers. Lumitunes searches them and sends MA's play commands to a LiteTunes speaker. Lumitunes
+works without MA, and nothing changes for speakers that stay on Lumitunes.
+
+### Setup
 
 1. **Run Music Assistant** on your network. The compose file has a commented `music-assistant`
    service you can enable, or use your existing MA install. Lumitunes expects MA on port **8095**
@@ -117,6 +121,52 @@ Playback through MA is not available yet.
    this unit. Lumitunes first looks for an MA player whose ID matches the speaker's DLNA device
    ID (UDN), and then for one whose IP address matches the speaker. When it finds one
    automatically, the row says *Found automatically*. A choice you make yourself is kept.
+5. **Add the music providers in MA.** In MA's web UI, go to **Settings > Providers** and add and
+   sign in to each service you want. Lumitunes only searches providers that MA reports as
+   available, and greys out the others in the search screen.
+
+### Music providers
+
+- **Spotify:** add the Spotify music provider in MA and sign in. This needs a Spotify **Premium**
+  account. Free Spotify accounts can't stream to a player like this.
+- **Apple Music:** add the Apple Music provider and sign in. This needs an Apple Music
+  subscription. MA marks this provider as **beta**, so expect rough edges.
+- **Pandora:** only if your MA version has a Pandora provider. **Unverified:** this has not yet
+  been checked against a real MA server. If your MA doesn't list Pandora, it isn't available here.
+- **Free and self-hosted:** MA can also play local files, internet radio (TuneIn) and servers you
+  run yourself, such as Jellyfin, Plex or Subsonic. YouTube Music, Tidal, Qobuz, Deezer and
+  SoundCloud are MA providers too, but each needs its own account, often a paid one.
+
+The providers available depend on your MA version. Check MA's own provider list.
+
+> **Public performance:** streaming-service terms are for personal use. Playing them to the public
+> at a display, such as in a shop, venue or party, may need a public performance licence, so check
+> yours.
+
+### Source toggle
+
+Each speaker has one source at a time: **Lumitunes** (its own library, radio, URLs and queue) or
+**Music Assistant**. In the Music tab, choose **Lumitunes | Music Assistant** for a speaker. The
+Music Assistant option is available only when MA is connected and the speaker is linked to an MA
+player; otherwise it shows why.
+
+- Switching stops the other side first. Switching to MA stops Lumitunes' playback on the
+  speaker. Switching back stops MA's playback before Lumitunes takes over. If MA can't be reached
+  on the way back, the switch still succeeds with a warning, so the speaker is never left without
+  control.
+- While a speaker is on MA, Lumitunes sends it nothing, so MA is the only controller.
+- Lumitunes playback routes (for example `/api/player/queue`, `/api/player/url`) return
+  `409 MA_SOURCE_ACTIVE` for that speaker. Scene and schedule `play` steps are skipped (the
+  speaker's status shows why) unless the step sets `"takeOver": true`. This keeps a morning schedule from silently changing
+  a setting you chose.
+- A `maPlay` scene step switches the speaker to MA.
+
+### Trying it without Music Assistant
+
+`docker compose --profile demo up` starts `ma-mock`, a fake MA server on port 8095 with one
+player. Set the Music Assistant URL to `ws://127.0.0.1:8095/ws`. Its `MA_MOCK_SCENARIO` setting
+(see `docker-compose.yml`) can be `default`, `none` (no providers), `no-match` (search finds
+nothing) or `old` (an MA version that is too old).
 
 The token is stored only on the Lumitunes server, in the data file (`DATA_DIR/lumitunes.json`),
 and it is never sent back to the browser. The data file is created with permissions `0600`
@@ -189,7 +239,8 @@ rest_command:
 ```
 
 Scene and schedule action types: `power`, `effect`, `relay`, `relaysAll`, `sleep`, `volume`,
-`volumeRamp`, `play` (`library-shuffle` | `library-all` | `url`), `pause`, `stop`, `scene`, `wait`.
+`volumeRamp`, `play` (`library-shuffle` | `library-all` | `url`, with optional `takeOver`), `pause`,
+`stop`, `scene`, `wait`, and the Music Assistant steps `maPlay`, `maTransport` and `maVolume`.
 
 ## Limitations
 

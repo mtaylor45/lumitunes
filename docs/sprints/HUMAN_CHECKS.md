@@ -29,6 +29,20 @@ decisions. Sprints add to this list as they close. Tick an item when it's done a
 - [ ] **Unreachable unit (one unit is enough):** unplug the unit and confirm the device shows
   "Not responding" and a command reports the failure (the simulator can't produce this state).
 
+## Added by S04
+
+- [ ] **Spotify Premium and Apple Music through a real MA:** with Spotify Premium and an Apple
+  Music subscription added in the pinned MA, search, play now, play next and add to queue to the
+  real LiteTunes unit. Note whether MA's DLNA provider drives the unit well and whether the
+  Apple Music beta works.
+- [ ] **Pandora provider:** check whether the pinned MA release has a Pandora provider. Record the
+  result in the Pandora row of `docs/ROADMAP.md` (A5) and remove the "Unverified" marker from the
+  README.
+- [ ] **Real MA after a source switch:** switch a unit from Lumitunes to Music Assistant, play
+  something in MA, then confirm MA keeps control of the renderer (no Lumitunes commands
+  interrupt it) and that switching back stops MA first. The simulator can't reproduce MA's own
+  DLNA control.
+
 ## Added by S03
 
 - [ ] **Music Assistant names (before S04 relies on them):** connect to your real MA server and
