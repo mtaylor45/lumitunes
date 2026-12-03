@@ -61,6 +61,11 @@ Acceptance criteria: v0.1 clients work unchanged against the default unit. A gro
 on all units with a configured stagger within ±20 ms (sim). The UI is identical for a
 single-unit setup.
 
+Carried from S01: `Hub.devices` already holds discovered UPnP devices, so pick another
+name for the registry. Validate unusual input in `migrate()` and `Hub#publish()` (`null` payloads),
+and clear the 30 ms state timer in `Hub#dispose()`. Timing tests need a warm-up and statistical
+bounds (see the S01 retro).
+
 ## S03 · Music Assistant I: client, mock, settings
 
 Roadmap: A4.1, A4.2, A4.8 (part). Goal: a reliable MA connection.
@@ -170,6 +175,9 @@ Roadmap: B3 (engine). Goal: cues land on time and never hurt hardware.
 
 Acceptance criteria: as in roadmap Phase 3, using the simulator.
 
+Carried from S01: `track-changed.status` can carry the previous track's status on
+`setQueue`; make it reflect the new track before the show engine depends on it.
+
 ## S09 · Show engine II: editor, tap-in, imports, calibration
 
 Roadmap: B3 (authoring). Goal: anyone can make a show for a song.
@@ -227,6 +235,10 @@ Roadmap: B8, B9. Goal: run unattended all season.
 | lt-test-engineer | sonnet | Soak test: a 7-simulated-day run with fake timers, renderer drop and return, and unit reboot recovered by reassertion. |
 | lt-cicd-engineer | haiku | Add a nightly soak workflow. Update the CHANGELOG. |
 | lt-reviewer | opus | Gate. All-stop must always win. |
+
+Carried from S01: fsync on save, a temp-file-and-link backup, handle a missing ffmpeg
+binary (spawn `'error'` in `src/device/pcm.js`), and include `command` on bind-failure
+`device-error` events.
 
 ## S13 · Integrations: output adapters, WLED, Home Assistant, FPP, MQTT
 

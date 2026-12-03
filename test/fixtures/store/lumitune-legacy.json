@@ -1,0 +1,7 @@
+{
+  "device": { "name": "Garage LiteTunes", "host": "192.168.1.50" },
+  "output": { "kind": "dlna", "location": "http://192.168.1.50:49152/description.xml" },
+  "scenes": [
+    { "id": "legacy-scene", "name": "Legacy scene", "icon": "💡", "actions": [{ "type": "power", "on": true }] }
+  ]
+}

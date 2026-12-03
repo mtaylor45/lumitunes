@@ -8,6 +8,8 @@ const POLL_MS = 1000;
  * Replaces the original app's counter-based auto-advance with real transport polling.
  */
 export class Player extends EventEmitter {
+  #lastCurrent = null; // the current queue item object, for identity-based 'track-changed'
+
   constructor({ resolveTrack, pcm }) {
     super();
     this.resolveTrack = resolveTrack; // (queueItem) => {url, art, ...}
@@ -28,6 +30,13 @@ export class Player extends EventEmitter {
     this.busy = false;
     this.pollTimer = setInterval(() => this.#poll().catch(() => {}), POLL_MS);
     pcm?.on('ended', () => this.#advance(false));
+    pcm?.on('error', (e) => {
+      if (this.output?.kind !== 'pcm') return;
+      this.status = 'stopped';
+      this.userStopped = true;
+      // PcmStreamer emits ffmpeg's numeric exit code; give the UI a readable message.
+      this.#fail(typeof e === 'number' ? new Error(`ffmpeg exited with code ${e}`) : e);
+    });
   }
 
   snapshot() {
@@ -39,7 +48,19 @@ export class Player extends EventEmitter {
     };
   }
 
-  #changed() { this.emit('change'); }
+  /**
+   * Every mutation calls this. Emits 'track-changed' (before 'change') when the current queue item
+   * is a different object than last time. Identity, not key: keys can collide within a millisecond.
+   */
+  #changed() {
+    const cur = this.queue[this.index] ?? null;
+    if (cur !== this.#lastCurrent) {
+      const previous = this.#lastCurrent ? { ...this.#lastCurrent } : null;
+      this.#lastCurrent = cur;
+      this.emit('track-changed', { at: Date.now(), track: cur ? { ...cur } : null, previous, index: this.index, status: this.status });
+    }
+    this.emit('change');
+  }
   #fail(e) { this.lastError = e?.message || String(e); this.#changed(); }
 
   async setOutput(desc) {

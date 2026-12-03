@@ -6,28 +6,380 @@
     {
       "id": "S01",
       "title": "Foundations I: store migrations, event bus, show recorder",
-      "status": "pending",
+      "status": "done",
       "hardStop": false,
-      "startedAt": null,
-      "completedAt": null,
-      "baseCommit": null,
-      "pr": null,
-      "agentDispatches": 0,
-      "modelLog": [],
-      "usageLog": []
+      "startedAt": "2026-12-02T12:23:01Z",
+      "completedAt": "2026-12-02T12:41:08Z",
+      "baseCommit": "0e3e24501b3dec12f56f4ac55e8389e5dae5ddcf",
+      "pr": 3,
+      "agentDispatches": 9,
+      "modelLog": [
+        {
+          "agent": "lt-architect",
+          "task": "S01 design",
+          "planned": "opus",
+          "chosen": "opus",
+          "reason": "normal mode; design task"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T1-T3 failing tests + recorder",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "normal; medium complexity"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B1 store migrations",
+          "planned": "opus",
+          "chosen": "opus",
+          "reason": "normal; opus-critical sprint, medium"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B2 event bus",
+          "planned": "opus",
+          "chosen": "opus",
+          "reason": "normal; opus-critical sprint, medium"
+        },
+        {
+          "agent": "lt-cicd-engineer",
+          "task": "C1 changelog + CI matrix",
+          "planned": "haiku",
+          "chosen": "haiku",
+          "reason": "low complexity"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "verify (3x npm test)",
+          "planned": "sonnet",
+          "chosen": "none (orchestrator)",
+          "reason": "orchestrator ran 3x on Node 22 + 1x on Node 20 (74/74 each); saved a dispatch"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "S01 gate",
+          "planned": "opus",
+          "chosen": "opus",
+          "reason": "normal; opus-critical sprint"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "fix flaky recorder tests",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "normal; medium"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "player handles pcm error",
+          "planned": "opus",
+          "chosen": "sonnet",
+          "reason": "small unrated fix outside the design; opus not needed"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "S01 re-review",
+          "planned": "opus",
+          "chosen": "opus (resumed same agent)",
+          "reason": "normal; resuming keeps context, cheaper than a fresh review"
+        }
+      ],
+      "usageLog": [
+        {
+          "at": "2026-12-02T12:23:01Z",
+          "gate": "sprint-start",
+          "signals": {
+            "budgetMode": "normal",
+            "rateLimit": {
+              "status": "allowed",
+              "type": "five_hour",
+              "resetsAt": 1796227200,
+              "overage": false
+            },
+            "contextPct": 22,
+            "fallback": false,
+            "costUsdAtStart": 3.0
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:26:57Z",
+          "gate": "lt-test-engineer",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 23,
+            "costUsd": 5.62
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:31:50Z",
+          "gate": "lt-backend-dev x2, lt-cicd-engineer",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 24,
+            "costUsd": 6.67
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:34:20Z",
+          "gate": "lt-reviewer",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 25,
+            "costUsd": 8.14
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:37:42Z",
+          "gate": "reviewer-fix dispatch (test-engineer, backend-dev)",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 27,
+            "costUsd": 9.76
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:39:14Z",
+          "gate": "lt-reviewer (re-review)",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 28,
+            "costUsd": 10.79
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:41:08Z",
+          "gate": "sprint-close",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 29,
+            "costUsd": 11.28
+          },
+          "mode": "normal"
+        }
+      ],
+      "reviews": [
+        {
+          "at": "2026-12-02T12:37:42Z",
+          "verdict": "FAIL",
+          "blocking": [
+            "recorder 5 ms tests flake under CPU load"
+          ],
+          "fixedInSprint": [
+            "player state after pcm error (medium)"
+          ]
+        },
+        {
+          "at": "2026-12-02T12:41:08Z",
+          "verdict": "PASS",
+          "blocking": []
+        }
+      ]
     },
     {
       "id": "S02",
       "title": "Foundations II: multi-unit registry, groups, front-end modules",
-      "status": "pending",
+      "status": "in_progress",
       "hardStop": false,
-      "startedAt": null,
+      "startedAt": "2026-12-02T12:41:43Z",
       "completedAt": null,
-      "baseCommit": null,
+      "baseCommit": "9e0775029cd8fc262f80c9e20d02790c877d8785",
       "pr": null,
-      "agentDispatches": 0,
-      "modelLog": [],
-      "usageLog": []
+      "agentDispatches": 9,
+      "modelLog": [
+        {
+          "agent": "lt-architect",
+          "task": "S02 design",
+          "planned": "opus",
+          "chosen": "opus",
+          "reason": "normal; design task"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T1+T3 sim options, multi-unit + stagger tests",
+          "planned": "sonnet",
+          "chosen": "opus",
+          "reason": "design marks T3 high -> raise to opus"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T2+T4 store v2 + integration/events tests",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "medium; grouped to stay under 14-agent cap"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T5 frontend structural tests + UI baseline",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "medium"
+        },
+        {
+          "agent": "lt-ux-designer",
+          "task": "U1 UX spec",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "medium; doc only, parallel"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "F1 split app.js into modules",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "normal; medium"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B1 store v2 migration",
+          "planned": "sonnet",
+          "chosen": "opus",
+          "reason": "design marks B1 high -> opus"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B2 units/hub/events + B3 server routes (merged)",
+          "planned": "sonnet (B2 raised to opus as high)",
+          "chosen": "sonnet",
+          "reason": "conserve (allowed_warning): opus->sonnet; parallelism 1 so B2 and B3 merged into one agent to avoid duplicate context"
+        },
+        {
+          "agent": "lt-frontend-dev",
+          "task": "F2 multi-unit UI",
+          "planned": "sonnet",
+          "chosen": "haiku",
+          "reason": "conserve: one tier down; escalate to sonnet if it fails tests twice"
+        }
+      ],
+      "usageLog": [
+        {
+          "at": "2026-12-02T12:41:43Z",
+          "gate": "sprint-start",
+          "signals": {
+            "budgetMode": "normal",
+            "rateLimit": {
+              "status": "allowed",
+              "type": "five_hour",
+              "resetsAt": 1796227200,
+              "overage": false
+            },
+            "contextPct": 29,
+            "fallback": false,
+            "costUsdAtStart": 11.28
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:47:28Z",
+          "gate": "test phase (3x lt-test-engineer) + lt-ux-designer",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 30,
+            "costUsd": 13.76
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:51:43Z",
+          "gate": "lt-frontend-dev F1",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 32,
+            "costUsd": 16.73
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:52:50Z",
+          "gate": "lt-backend-dev B1",
+          "signals": {
+            "rateLimit": "allowed",
+            "contextPct": 32,
+            "costUsd": 17.9
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-02T12:59:23Z",
+          "gate": "lt-backend-dev B2+B3",
+          "signals": {
+            "rateLimit": {
+              "status": "allowed_warning",
+              "type": "five_hour",
+              "resetsAt": 1796227200
+            },
+            "contextPct": 35,
+            "costUsd": 21.58
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-02T13:03:27Z",
+          "gate": "lt-frontend-dev F2",
+          "signals": {
+            "rateLimit": {
+              "status": "allowed_warning",
+              "resetsAt": 1796227200
+            },
+            "contextPct": 36,
+            "costUsd": 22.52
+          },
+          "mode": "conserve"
+        }
+      ],
+      "decisions": [
+        {
+          "at": "2026-12-02T12:47:28Z",
+          "what": "Single-unit UI identical except one 'Add another LiteTunes' button in Settings > Device",
+          "why": "otherwise a single-unit user cannot add a second unit; architect's recommended reading"
+        },
+        {
+          "at": "2026-12-02T12:52:21Z",
+          "what": "Multi-unit mode replaces the Device card with Devices & groups; guest lands on default device",
+          "why": "UX spec recommendation"
+        },
+        {
+          "at": "2026-12-02T12:52:21Z",
+          "what": "Dropped from S02: Home devices glance, 'All off' chip, 'Turn on to check' step",
+          "why": "scope; S12 dashboard covers glance and all-stop"
+        },
+        {
+          "at": "2026-12-02T12:52:21Z",
+          "what": "U2 applies CSS contrast fixes (--line-strong, toast.err); F2 restores focus by data-id on switcher re-render",
+          "why": "WCAG AA; new UI introduces the re-render"
+        },
+        {
+          "at": "2026-12-02T12:52:21Z",
+          "what": "Carried to S06/S14: sheet focus trap + return focus; toast on fetch rejection",
+          "why": "pre-existing structural a11y gaps"
+        },
+        {
+          "at": "2026-12-02T12:53:52Z",
+          "what": "deviceDefaults: 'main' keeps localPort 48899, other ids default to 0",
+          "why": "avoids clashes for hand-added units"
+        },
+        {
+          "at": "2026-12-02T12:53:52Z",
+          "what": "A present-but-non-list 'devices' value is refused (STORE_CORRUPT)",
+          "why": "never silently replace a damaged file; add a test in verify"
+        },
+        {
+          "at": "2026-12-02T12:53:52Z",
+          "what": "Group members not validated at load time",
+          "why": "server routes validate on use; revisit in S05 profiles"
+        },
+        {
+          "at": "2026-12-02T12:55:24Z",
+          "what": "Fixed test scanner bug in test/frontend.test.js (template ${} closing brace; import/export specifier lists) with a self-check test",
+          "why": "F1 had worked around it in app code; F2 to undo those workarounds"
+        }
+      ]
     },
     {
       "id": "S03",

@@ -1,0 +1,252 @@
+{
+  "schemaVersion": 1,
+  "device": {
+    "name": "LiteTunes",
+    "host": "127.0.0.1",
+    "port": 58899,
+    "localPort": 0,
+    "tcpPort": 58898
+  },
+  "publicBaseUrl": "http://127.0.0.1:1",
+  "output": {
+    "kind": "auto",
+    "location": ""
+  },
+  "effects": [
+    {
+      "n": 1,
+      "name": "Effect 1",
+      "colors": [
+        "#fea022",
+        "#f29443"
+      ],
+      "favorite": false
+    },
+    {
+      "n": 2,
+      "name": "Effect 2",
+      "colors": [
+        "#f49f60",
+        "#e85f9e"
+      ],
+      "favorite": false
+    },
+    {
+      "n": 3,
+      "name": "Effect 3",
+      "colors": [
+        "#f5cf14",
+        "#9ec927"
+      ],
+      "favorite": false
+    },
+    {
+      "n": 4,
+      "name": "Effect 4",
+      "colors": [
+        "#13cbf7",
+        "#1888cb"
+      ],
+      "favorite": false
+    },
+    {
+      "n": 5,
+      "name": "Effect 5",
+      "colors": [
+        "#1e6d55",
+        "#1c489d"
+      ],
+      "favorite": false
+    },
+    {
+      "n": 6,
+      "name": "Effect 6",
+      "colors": [
+        "#f0056a",
+        "#b20f62"
+      ],
+      "favorite": false
+    },
+    {
+      "n": 7,
+      "name": "Effect 7",
+      "colors": [
+        "#332ab3",
+        "#564498"
+      ],
+      "favorite": false
+    },
+    {
+      "n": 8,
+      "name": "Effect 8",
+      "colors": [
+        "#f5ded7",
+        "#f6b59d"
+      ],
+      "favorite": false
+    },
+    {
+      "n": 9,
+      "name": "Effect 9",
+      "colors": [
+        "#7fc70d",
+        "#949b25"
+      ],
+      "favorite": false
+    },
+    {
+      "n": 10,
+      "name": "Effect 10",
+      "colors": [
+        "#9a419c",
+        "#4e204f"
+      ],
+      "favorite": false
+    }
+  ],
+  "relays": [
+    {
+      "ch": 1,
+      "name": "Socket 1",
+      "enabled": true
+    },
+    {
+      "ch": 2,
+      "name": "Socket 2",
+      "enabled": true
+    },
+    {
+      "ch": 3,
+      "name": "Socket 3",
+      "enabled": false
+    },
+    {
+      "ch": 4,
+      "name": "Socket 4",
+      "enabled": false
+    },
+    {
+      "ch": 5,
+      "name": "Socket 5",
+      "enabled": false
+    },
+    {
+      "ch": 6,
+      "name": "Socket 6",
+      "enabled": false
+    }
+  ],
+  "showGpio": false,
+  "stations": [
+    {
+      "id": "somafm-groovesalad",
+      "name": "SomaFM Groove Salad",
+      "url": "https://ice1.somafm.com/groovesalad-128-mp3"
+    },
+    {
+      "id": "somafm-dronezone",
+      "name": "SomaFM Drone Zone",
+      "url": "https://ice1.somafm.com/dronezone-128-mp3"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "party",
+      "name": "Party",
+      "icon": "🎉",
+      "actions": [
+        {
+          "type": "power",
+          "on": true
+        },
+        {
+          "type": "effect",
+          "n": 6
+        },
+        {
+          "type": "volume",
+          "value": 60
+        },
+        {
+          "type": "play",
+          "source": "library-shuffle"
+        }
+      ]
+    },
+    {
+      "id": "relax",
+      "name": "Relax",
+      "icon": "🌙",
+      "actions": [
+        {
+          "type": "power",
+          "on": true
+        },
+        {
+          "type": "effect",
+          "n": 7
+        },
+        {
+          "type": "volume",
+          "value": 25
+        }
+      ]
+    },
+    {
+      "id": "all-off",
+      "name": "All off",
+      "icon": "⏻",
+      "actions": [
+        {
+          "type": "stop"
+        },
+        {
+          "type": "power",
+          "on": false
+        },
+        {
+          "type": "relaysAll",
+          "on": false
+        }
+      ]
+    }
+  ],
+  "schedules": [
+    {
+      "id": "wake",
+      "name": "Gentle wake-up",
+      "enabled": false,
+      "time": "07:00",
+      "days": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "actions": [
+        {
+          "type": "power",
+          "on": true
+        },
+        {
+          "type": "effect",
+          "n": 1
+        },
+        {
+          "type": "volume",
+          "value": 5
+        },
+        {
+          "type": "play",
+          "source": "library-shuffle"
+        },
+        {
+          "type": "volumeRamp",
+          "to": 40,
+          "minutes": 10
+        }
+      ]
+    }
+  ]
+}
