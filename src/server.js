@@ -191,7 +191,9 @@ export async function createServer({ port = 8080, dataDir = './data', musicDir =
       throw new HttpError(404, 'not found');
     } catch (e) {
       const status = e.status || (e instanceof RangeError ? 400 : 500);
-      if (!res.headersSent) send(res, status, { error: e.message });
+      const code = typeof e.code === 'string' && /^MA_[A-Z_]+$/.test(e.code) ? e.code
+        : ({ 400: 'BAD_REQUEST', 401: 'UNAUTHORIZED', 404: 'NOT_FOUND', 409: 'CONFLICT', 413: 'TOO_LARGE' }[status] ?? (status >= 500 ? 'INTERNAL' : 'BAD_REQUEST'));
+      if (!res.headersSent) send(res, status, { error: e.message, code });
     }
   });
 
@@ -211,7 +213,16 @@ export async function createServer({ port = 8080, dataDir = './data', musicDir =
   hub.start();
   return {
     hub, server, port: server.address().port,
-    async close() { hub.dispose(); store.flush(); wss.close(); await new Promise((r) => server.close(r)); },
+    async close() {
+      hub.dispose(); // also stops hub.ma
+      store.flush();
+      for (const c of wss.clients) c.terminate();
+      wss.close();
+      let timer;
+      const force = new Promise((r) => { timer = setTimeout(() => { server.closeAllConnections?.(); r(); }, 3000); timer.unref?.(); });
+      await Promise.race([new Promise((r) => { server.close(r); server.closeIdleConnections?.(); }), force]);
+      clearTimeout(timer);
+    },
   };
 }
 
@@ -232,7 +243,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(`Migrated data from schema ${app.hub.store.migratedFrom} to ${CURRENT_SCHEMA_VERSION}`);
   }
   console.log(`Lumitunes listening on http://0.0.0.0:${app.port} (renderers will fetch media from ${app.hub.baseUrl()})`);
-  const shutdown = async () => { await app.close(); process.exit(0); };
+  const shutdown = async () => {
+    setTimeout(() => process.exit(0), 3500).unref();
+    await app.close().catch(() => {});
+    process.exit(0);
+  };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 }

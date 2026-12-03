@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { MaClient, MaError, normalizeUrl, testConnection } from './client.js';
-import { CMD, EVT, normalizeUdn } from './protocol.js';
+import { CMD, EVT, MA_MIN_VERSION, normalizeUdn } from './protocol.js';
 import { EVENTS } from '../events.js';
 
 const MAX_PLAYERS = 100;
@@ -220,10 +220,10 @@ export class MaService extends EventEmitter {
     const mapping = [...this.#hub.units.keys()].map((device) => {
       const r = rows.get(device);
       const p = r?.playerId ? this.#players.get(r.playerId) : null;
-      return { device, playerId: r?.playerId ?? null, playerName: p?.name ?? null, how: r?.playerId ? r.how : null, ok: !!p };
+      return { device, playerId: r?.playerId ?? null, playerName: p?.name ?? null, how: r?.playerId ? r.how : r?.how === 'manual' ? 'manual' : (st?.state === 'connected' ? 'none' : null), ok: !!p };
     });
     return {
-      enabled: cfg.enabled, url: cfg.url, hasToken: !!cfg.token, status,
+      enabled: cfg.enabled, url: cfg.url, hasToken: !!cfg.token, minVersion: MA_MIN_VERSION, status,
       players: [...this.#players.values()].map(publicPlayer), mapping,
     };
   }
