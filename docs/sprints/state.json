@@ -432,15 +432,45 @@
     {
       "id": "S03",
       "title": "Music Assistant I: client, mock, settings",
-      "status": "pending",
+      "status": "in_progress",
       "hardStop": false,
-      "startedAt": null,
+      "startedAt": "2026-12-03T10:48:22Z",
       "completedAt": null,
-      "baseCommit": null,
+      "baseCommit": "be7943b848dc820f4fc112d612e178b005b7938b",
       "pr": null,
-      "agentDispatches": 0,
-      "modelLog": [],
-      "usageLog": []
+      "agentDispatches": [
+        {
+          "agent": "lt-architect",
+          "task": "design",
+          "at": "2026-12-03T10:48:22Z"
+        }
+      ],
+      "modelLog": [
+        {
+          "agent": "lt-architect",
+          "task": "design",
+          "planned": "opus",
+          "chosen": "opus",
+          "reason": "normal; planned"
+        }
+      ],
+      "usageLog": [
+        {
+          "at": "2026-12-03T10:48:22Z",
+          "gate": "sprint-start",
+          "signals": {
+            "rateLimit": "allowed five_hour",
+            "overage": false,
+            "contextPct": 40,
+            "costUsd": 29.67,
+            "budgetMode": "normal"
+          },
+          "mode": "normal",
+          "note": "maxSprintsPerSession reached; owner explicitly asked to start S03"
+        }
+      ],
+      "decisions": [],
+      "reviews": []
     },
     {
       "id": "S04",
