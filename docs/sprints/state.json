@@ -463,6 +463,11 @@
           "agent": "lt-cicd-engineer",
           "task": "C1 compose/README/CHANGELOG",
           "at": "2026-12-03T10:53:53Z"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B1-B5",
+          "at": "2026-12-03T11:05:55Z"
         }
       ],
       "modelLog": [
@@ -500,6 +505,13 @@
           "planned": "haiku",
           "chosen": "haiku",
           "reason": "planned"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "B1-B5",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "B2 high -> opus, conserve -> sonnet"
         }
       ],
       "usageLog": [
@@ -536,6 +548,16 @@
           },
           "mode": "conserve",
           "note": "one agent at a time; tiers down one"
+        },
+        {
+          "at": "2026-12-03T11:05:55Z",
+          "gate": "lt-backend-dev B1-B5",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 48,
+            "costUsd": 35.78
+          },
+          "mode": "conserve"
         }
       ],
       "decisions": [
