@@ -60,7 +60,7 @@ export const unitFor = (id, name, sim) => ({ id, name, host: '127.0.0.1', port: 
  *  token:   MA token to save (the mock must be started with the same one).
  * Returns env; everything is torn down in one after-hook (server first, then sims and mock, then the data dir).
  */
-export async function bootMa(t, { mock: mockOpts = {}, ma = 'connect', output = true, sources, mapped = false, library = 0, extraUnits = [], token = '', hubOptions } = {}) {
+export async function bootMa(t, { mock: mockOpts = {}, ma = 'connect', output = true, sources, mapped = false, library = 0, extraUnits = [], token = '', hubOptions, rateLimits = { search: null, queuePlay: null } } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumitunes-s04-'));
   const musicDir = path.join(dir, 'music');
   fs.mkdirSync(path.join(musicDir, 'Album'), { recursive: true });
@@ -81,7 +81,9 @@ export async function bootMa(t, { mock: mockOpts = {}, ma = 'connect', output = 
   const dataDir = path.join(dir, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
   fs.writeFileSync(path.join(dataDir, 'lumitunes.json'), JSON.stringify({ schemaVersion: 2, defaultDevice: 'main', devices, groups: [], ma: maCfg }));
-  const app = await createServer({ port: 0, dataDir, musicDir, hubOptions });
+  // Rate limits are off by default here: validation tables send more requests than a burst.
+  // test/ratelimit.test.js covers the limits (pass `rateLimits: {}` for the defaults).
+  const app = await createServer({ port: 0, dataDir, musicDir, hubOptions, rateLimits });
   const hub = app.hub;
   hub.store.data.publicBaseUrl = `http://127.0.0.1:${app.port}`;
 

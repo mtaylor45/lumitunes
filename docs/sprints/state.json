@@ -1023,7 +1023,10 @@
         "After D2+D3: 508 tests; all store and unit-level S05 tests pass; remaining failures are HTTP/hub tests awaiting D4.",
         "D4 followed the contract on re-arm: namespaced schedule keys, no firedKeys deletion.",
         "Orchestrator moved MA_URI_RE into src/ma/protocol.js (hub.js re-exports it) to remove the hub.js<->profiles.js import cycle D4 introduced.",
-        "After D4: 508/508 pass."
+        "After D4: 508/508 pass.",
+        "D5's default rate limits tripped two S04 validation tables (more requests than one burst). Orchestrator made test/helpers/ma-env.js bootMa default to rateLimits {search:null, queuePlay:null}, as design section 7 allows; no assertion changed, and the limits get their own tests in D7.",
+        "D5 saw a one-off A10 mapping failure (ma.test.js) under full-suite load, a candidate for the unnamed flake; handed to D7's hunt.",
+        "After D5 + helper change: 508/508 x3."
       ],
       "reviews": []
     },

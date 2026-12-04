@@ -34,6 +34,7 @@ export class Player extends EventEmitter {
     this.ramp = null;
     this.busy = false;
     this.passive = false; // true while Music Assistant owns the speaker: this Player sends the renderer nothing
+    this.stopOwed = false; // set when the Player goes passive from non-passive; releaseRenderer() sends its one Stop iff set, then clears it
     this.pollTimer = setInterval(() => this.#poll().catch(() => {}), POLL_MS);
     pcm?.on('ended', () => this.#advance(false));
     pcm?.on('error', (e) => {
@@ -69,24 +70,35 @@ export class Player extends EventEmitter {
   }
   #fail(e) { this.lastError = e?.message || String(e); this.#changed(); }
 
-  /** The hard ownership guarantee: while passive, nothing here touches the renderer or the PCM stream. */
-  setPassive(on) { this.passive = !!on; }
+  /**
+   * The hard ownership guarantee: while passive, nothing here touches the renderer or the PCM stream.
+   * Going passive from non-passive owes the renderer one Stop (`stopOwed`), which releaseRenderer() sends.
+   * Going un-passive cancels an owed Stop: the handover was called off, so Lumitunes keeps the speaker.
+   */
+  setPassive(on) {
+    const next = !!on;
+    if (next && !this.passive) this.stopOwed = true;
+    if (!next) this.stopOwed = false;
+    this.passive = next;
+  }
 
   #guard() { if (this.passive) throw new PassiveError(); }
 
   /**
    * Hand the speaker to Music Assistant: one Stop (the only renderer call a passive-bound Player makes),
-   * status stopped, queue kept, then passive. Never throws on a renderer failure.
+   * status stopped, queue kept, then passive. The Stop is sent iff `stopOwed` (set by the first passive
+   * transition, which may have happened synchronously before this call). Never throws on a renderer failure.
    */
   async releaseRenderer() {
     this.userStopped = true; // the poll must not read the Stop below as "track ended"
     this.cancelRamp();
-    const wasPassive = this.passive;
     // Go passive first so a playIndex already in flight stops before its next renderer call, then let it
     // settle, so the Stop below is the last thing Lumitunes ever sends.
-    this.passive = true;
+    this.setPassive(true);
     await this.#inflight?.catch(() => {});
-    if (!wasPassive) {
+    // Re-check after the await: only a Stop still owed is sent, and it is cleared before the send so it can never double.
+    if (this.stopOwed) {
+      this.stopOwed = false;
       try {
         if (this.output?.kind === 'pcm') await this.pcm.stop();
         else if (this.renderer) await this.renderer.stop();
@@ -278,7 +290,14 @@ export class Player extends EventEmitter {
     this.#changed();
   }
 
-  /** Gradually change volume (wake-up / fall-asleep). */
+  /**
+   * Gradually change volume (the `volumeRamp` action, and the sleep-timer fade). The caller binds the player: the
+   * hub resolves `activePlayer` when the step starts and calls this on that player only. A later switch to
+   * Music Assistant (releaseRenderer) or back to Lumitunes (the MA player's cancelRamp) cancels the ramp, so it
+   * never keeps fighting the new owner. A new ramp on the same player replaces the old one.
+   * @param {number} to target volume 0..100
+   * @param {number} ms total duration; one step per 3 s, at most 200 steps
+   */
   rampVolume(to, ms) {
     this.cancelRamp();
     const from = this.volume;

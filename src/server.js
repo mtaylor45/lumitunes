@@ -7,6 +7,8 @@ import { Store, StoreError, CURRENT_SCHEMA_VERSION } from './store.js';
 import { Library } from './media/library.js';
 import { Hub } from './hub.js';
 import * as music from './ma/music.js';
+import { RateLimiter } from './ratelimit.js';
+import { ApiError } from './api-error.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const STATIC_TYPES = {
@@ -44,8 +46,20 @@ function serveStatic(req, res, pathname) {
   return true;
 }
 
-export function buildRoutes(hub) {
+/**
+ * Route table. A handler is `(params, body, query, { ip })`; `ip` is the socket's remoteAddress (never X-Forwarded-For).
+ * `limiter` (optional) guards the Music Assistant search and queue/play routes; a refused request is a 429 RATE_LIMITED.
+ */
+export function buildRoutes(hub, limiter = null) {
   const { store, library } = hub;
+  const limit = (bucket, ip) => {
+    const r = limiter?.take(bucket, ip);
+    if (r && !r.ok) {
+      const e = new ApiError(429, 'RATE_LIMITED', 'Too many requests, slow down');
+      e.retryAfter = r.retryAfter;
+      throw e;
+    }
+  };
   const crud = (kind) => ({
     [`GET /api/${kind}`]: () => store.data[kind],
     [`POST /api/${kind}`]: (_, b) => hub.upsert(kind, b),
@@ -116,7 +130,7 @@ export function buildRoutes(hub) {
     'POST /api/ma/reconnect': () => hub.ma.reconnect(),
     'PUT /api/ma/mapping/:deviceId': (p, b) => hub.ma.setMapping(p.deviceId, b?.playerId),
     'GET /api/ma/providers': () => music.providers(hub.ma),
-    'GET /api/ma/search': (_, __, q) => music.search(hub.ma, q),
+    'GET /api/ma/search': (_, __, q, { ip }) => { limit('search', ip); return music.search(hub.ma, q); },
     'GET /api/ma/library/:kind': (p, _, q) => music.library(hub.ma, p.kind, q),
     'GET /api/ma/browse': (_, __, q) => music.browse(hub.ma, q),
     'GET /api/ma/queue': (_, __, q) => {
@@ -125,7 +139,7 @@ export function buildRoutes(hub) {
       const { queue, index } = hub.playerFor(id).snapshot();
       return { items: queue, index };
     },
-    'POST /api/ma/queue/play': (_, b) => hub.maQueuePlay(music.queuePlayArgs(b)),
+    'POST /api/ma/queue/play': (_, b, __, { ip }) => { limit('queuePlay', ip); return hub.maQueuePlay(music.queuePlayArgs(b)); },
     'POST /api/ma/transport': (_, b) => { const a = music.transportArgs(b); return hub.maTransport(a.action, { seconds: a.seconds, device: a.device }); },
     'POST /api/ma/volume': (_, b) => { const a = music.volumeArgs(b); return hub.maVolume(a.volume, { device: a.device }); },
     'PUT /api/ma/source/:deviceId': (p, b) => hub.setSource(p.deviceId, b?.source),
@@ -195,11 +209,16 @@ function compile(routes) {
   });
 }
 
-export async function createServer({ port = 8080, dataDir = './data', musicDir = './music', hubOptions = {} } = {}) {
+/**
+ * @param {object} [opts]
+ * @param {object} [opts.rateLimits] overrides for the search and queuePlay buckets; `null` disables a bucket (tests)
+ */
+export async function createServer({ port = 8080, dataDir = './data', musicDir = './music', hubOptions = {}, rateLimits } = {}) {
   const store = new Store(dataDir); // throws StoreError before anything listens; the file is left untouched
   const library = new Library(musicDir);
   const hub = new Hub({ store, library, port, ...hubOptions });
-  const routes = compile(buildRoutes(hub));
+  const limiter = new RateLimiter({ limits: rateLimits });
+  const routes = compile(buildRoutes(hub, limiter));
   const token = process.env.LUMITUNES_TOKEN || process.env.LUMITUNE_TOKEN || '';
 
   const server = http.createServer(async (req, res) => {
@@ -219,7 +238,7 @@ export async function createServer({ port = 8080, dataDir = './data', musicDir =
           if (!m) continue;
           const params = Object.fromEntries(r.names.map((n, i) => [n, decodeURIComponent(m[i + 1])]));
           const body = ['POST', 'PUT'].includes(req.method) ? await readJson(req) : {};
-          const result = await r.fn(params, body, url.searchParams);
+          const result = await r.fn(params, body, url.searchParams, { ip: req.socket.remoteAddress });
           return send(res, 200, result);
         }
         throw new HttpError(404, 'not found');
@@ -230,7 +249,10 @@ export async function createServer({ port = 8080, dataDir = './data', musicDir =
       const status = e.status || (e instanceof RangeError ? 400 : 500);
       const code = typeof e.code === 'string' && /^((MA|PROP|PROFILE|LAYOUT|PACK)_[A-Z_]+|RATE_LIMITED)$/.test(e.code) ? e.code
         : ({ 400: 'BAD_REQUEST', 401: 'UNAUTHORIZED', 404: 'NOT_FOUND', 409: 'CONFLICT', 413: 'TOO_LARGE' }[status] ?? (status >= 500 ? 'INTERNAL' : 'BAD_REQUEST'));
-      if (!res.headersSent) send(res, status, Array.isArray(e.refs) ? { error: e.message, code, refs: e.refs } : { error: e.message, code });
+      if (!res.headersSent) {
+        if (e.retryAfter != null) res.setHeader('Retry-After', String(e.retryAfter));
+        send(res, status, Array.isArray(e.refs) ? { error: e.message, code, refs: e.refs } : { error: e.message, code });
+      }
     }
   });
 
@@ -252,6 +274,7 @@ export async function createServer({ port = 8080, dataDir = './data', musicDir =
     hub, server, port: server.address().port,
     async close() {
       hub.dispose(); // also stops hub.ma
+      limiter.dispose();
       store.flush();
       for (const c of wss.clients) c.terminate();
       wss.close();

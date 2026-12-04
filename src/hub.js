@@ -77,11 +77,12 @@ export class Hub extends EventEmitter {
 
   /**
    * Re-evaluate who owns the default unit's speaker: the Lumitunes Player is passive exactly while Music Assistant is
-   * effective there. Going passive while the Player is busy sends the renderer its one Stop first. Never rejects.
+   * effective there. Passive is set synchronously (so no new Lumitunes command can start); the one owed Stop
+   * (Player.stopOwed) is sent later, under the lock, after any in-flight playIndex settles. Never rejects.
    */
   applyOwnership() {
     this.changed();
-    if (this.effectiveSource(this.defaultUnit.id) === 'music-assistant' && this.player.status === 'stopped') this.player.setPassive(true); // nothing to stop: now
+    if (this.effectiveSource(this.defaultUnit.id) === 'music-assistant') this.player.setPassive(true);
     return this.#locked(() => this.#ownership()).catch((e) => console.error('[ownership]', e?.message ?? e));
   }
 
@@ -89,7 +90,7 @@ export class Hub extends EventEmitter {
     if (this.disposed) return;
     if (this.effectiveSource(this.defaultUnit.id) === 'music-assistant') {
       this.ma.maPlayer(this.defaultUnit.id);
-      if (!this.player.passive) await this.player.releaseRenderer();
+      await this.player.releaseRenderer(); // sends the one Stop only if Player.stopOwed; a no-op otherwise
     } else if (this.player.passive) this.player.setPassive(false);
     this.changed();
   }
@@ -313,7 +314,12 @@ export class Hub extends EventEmitter {
     const endsAt = Date.now() + minutes * 60000;
     const fadeMs = Math.min(5 * 60000, minutes * 60000 / 3);
     const fadeT = fadeMusic && this.activePlayer.status === 'playing'
-      ? setTimeout(() => { const p = this.activePlayer; p.rampVolume(Math.min(5, p.volume), fadeMs); }, minutes * 60000 - fadeMs) : null;
+      ? setTimeout(() => {
+        // The speaker that is audible at fire time (activePlayer is resolved now, not at arm time). Fade only if it plays.
+        const p = this.activePlayer;
+        if (p.status !== 'playing') return;
+        p.rampVolume(Math.min(5, p.volume), fadeMs);
+      }, minutes * 60000 - fadeMs) : null;
     const t = setTimeout(async () => {
       this.sleepTimer = null;
       await this.activePlayer.stop().catch(() => {});
