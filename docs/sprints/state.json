@@ -918,6 +918,11 @@
           "agent": "lt-test-engineer",
           "task": "D7 (T2 carried tests, examples, flake hunt, flush root cause)",
           "at": "2026-12-04T08:22:00Z"
+        },
+        {
+          "agent": "lt-cicd-engineer",
+          "task": "D8 (C2 CI test floor, flake-hunt job)",
+          "at": "2026-12-04T09:00:00Z"
         }
       ],
       "modelLog": [
@@ -969,6 +974,13 @@
           "planned": "sonnet",
           "chosen": "haiku",
           "reason": "medium; conserve one tier down"
+        },
+        {
+          "agent": "lt-cicd-engineer",
+          "task": "C2",
+          "planned": "haiku",
+          "chosen": "haiku",
+          "reason": "low"
         }
       ],
       "usageLog": [
@@ -1056,6 +1068,15 @@
             "budgetMode": "normal"
           },
           "mode": "conserve"
+        },
+        {
+          "at": "2026-12-04T09:00:00Z",
+          "gate": "lt-cicd-engineer C2",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "budgetMode": "normal"
+          },
+          "mode": "conserve"
         }
       ],
       "decisions": [
@@ -1071,7 +1092,12 @@
         "After D4: 508/508 pass.",
         "D5's default rate limits tripped two S04 validation tables (more requests than one burst). Orchestrator made test/helpers/ma-env.js bootMa default to rateLimits {search:null, queuePlay:null}, as design section 7 allows; no assertion changed, and the limits get their own tests in D7.",
         "D5 saw a one-off A10 mapping failure (ma.test.js) under full-suite load, a candidate for the unnamed flake; handed to D7's hunt.",
-        "After D5 + helper change: 508/508 x3."
+        "After D5 + helper change: 508/508 x3.",
+        "T2: 531 tests (5 carried + 15 ratelimit + 3 examples incl. the acceptance test); four deliberate src breaks each caught.",
+        "Unnamed flake identified: A10 mapping (ma.test.js) asserted the mapping right after 'connected', before the player list was re-read. Orchestrator fixed it in test code by waiting for connected AND the main row resolved; the deepEqual is unchanged.",
+        "Second timing flake seen under heavy stress: multi-unit 'stagger' (8/10 trials in tolerance, needs 9). Not weakened; carried to S06 with the CI hunt job as the monitor.",
+        "Frontend flush: the data points to the runner's JS reporting queue being cut off by process.exit, not the stdout pipe; the same loss hit units.test.js (527/531). --test-force-exit stays: 7 files never exit without it (handle leaks in the prop/profile/pack/actions files). The leak hunt is carried; the C2 # tests floor is the safety net.",
+        "After T2 + the A10 fix: 531/531 x3."
       ],
       "reviews": []
     },

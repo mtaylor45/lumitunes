@@ -260,7 +260,9 @@ test('A10 mapping: UDN auto-map, manual sticks across reconnect, 404/400, removi
   const conns = mock.connections.length;
   mock.dropAll();
   await until(() => mock.connections.length > conns, 6000, 'the server reconnects');
-  const back = await env.waitMa((m) => m.status.state === 'connected', 6000, 'connected again');
+  // 'connected' is published before the player list is re-read, so wait for the row to be resolved too
+  // (S05 flake hunt: asserting at 'connected' alone saw ok:false / playerName null under load).
+  const back = await env.waitMa((m) => m.status.state === 'connected' && m.mapping.find((x) => x.device === 'main')?.ok, 6000, 'connected again with main resolved');
   assert.deepEqual(back.mapping.find((x) => x.device === 'main'), { device: 'main', playerId: 'chromecast_kitchen', playerName: 'Kitchen', how: 'manual', ok: true, source: 'lumitunes' });
   mock.setPlayers([maPlayer({ id: sim.uuid, name: 'LiteTunes (renamed)', ip: '10.9.9.9' }), kitchen]);
   await wait(200);
