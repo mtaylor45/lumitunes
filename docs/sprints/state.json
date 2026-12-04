@@ -903,6 +903,11 @@
           "agent": "lt-backend-dev",
           "task": "D4 (B3 hub+server)",
           "at": "2026-12-04T08:04:00Z"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "D5 (B4 carried: ownership gap, fade guard, ratelimit)",
+          "at": "2026-12-04T08:09:00Z"
         }
       ],
       "modelLog": [
@@ -933,6 +938,13 @@
           "planned": "sonnet",
           "chosen": "sonnet",
           "reason": "high -> opus; conserve -> sonnet"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "D5",
+          "planned": "sonnet",
+          "chosen": "haiku",
+          "reason": "medium; conserve one tier down"
         }
       ],
       "usageLog": [
@@ -988,6 +1000,17 @@
             "budgetMode": "normal"
           },
           "mode": "conserve"
+        },
+        {
+          "at": "2026-12-04T08:09:00Z",
+          "gate": "lt-backend-dev D5",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 36,
+            "costUsd": 11.45,
+            "budgetMode": "normal"
+          },
+          "mode": "conserve"
         }
       ],
       "decisions": [
@@ -997,7 +1020,10 @@
         "After T1: 508 tests, 350 pass, 158 fail (140 new + 18 updated baselines), verified by orchestrator.",
         "D2 and D3 grouped into one dispatch under conserve parallelism 1 (saves a dispatch; the higher tier applies).",
         "Orchestrator updated 3 baselines S05 changes, with equal strictness: events.test.js EVENTS table +PROFILE_ACTIVATED; ma-playback.test.js schemaVersion 3; ma.test.js 'ma last' -> 'ma follows groups and only the six S05 keys follow ma'.",
-        "After D2+D3: 508 tests; all store and unit-level S05 tests pass; remaining failures are HTTP/hub tests awaiting D4."
+        "After D2+D3: 508 tests; all store and unit-level S05 tests pass; remaining failures are HTTP/hub tests awaiting D4.",
+        "D4 followed the contract on re-arm: namespaced schedule keys, no firedKeys deletion.",
+        "Orchestrator moved MA_URI_RE into src/ma/protocol.js (hub.js re-exports it) to remove the hub.js<->profiles.js import cycle D4 introduced.",
+        "After D4: 508/508 pass."
       ],
       "reviews": []
     },

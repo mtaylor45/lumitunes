@@ -10,11 +10,16 @@ import { Store, DEVICE_ID_RE, deviceDefaults } from './store.js';
 import { Unit, resolveTargets, fanOut, RegistryError, UnknownDeviceError } from './units.js';
 import { EVENTS } from './events.js';
 import { MaService, MaRequestError } from './ma/service.js';
-import { WIRE } from './ma/protocol.js';
+import { WIRE, MA_URI_RE } from './ma/protocol.js';
+
+export { MA_URI_RE };
+import { ApiError } from './api-error.js';
+import { ID_RE, PropGate, validateProp, propState, resolveToggle, uniqueSlug } from './props.js';
+import { validateLayout, validateProfile, profileSummary, propRefs, exportPack, planImport, buildImport } from './profiles.js';
 
 const EVENT_NAMES = new Set(Object.values(EVENTS));
-const MA_URI_RE = /^[a-z0-9_.+-]+:\/\/\S+$/;
 const MA_TRANSPORT = new Set(['play', 'pause', 'toggle', 'stop', 'next', 'prev', 'seek']);
+const PROP_STATES = ['on', 'off', 'toggle', 'pulse'];
 const QUEUE_OPTION = { now: 'replace', next: 'next', add: 'add' };
 
 /** Everything the API needs: device, light state, music, scenes and schedules. */
@@ -41,6 +46,8 @@ export class Hub extends EventEmitter {
     this.player.on('change', () => this.changed());
     this.sleepTimer = null;
     this.firedKeys = new Set();
+    this.propGate = new PropGate();
+    this.propTimers = new Set(); // pulse holds: { handle, resolve }
     this.scheduleTimer = setInterval(() => this.tickSchedules(), 15000);
     this.discoveryTimer = null;
     this.pending = null;
@@ -272,7 +279,18 @@ export class Hub extends EventEmitter {
       defaultDevice: du.id,
       groups: s.groups,
       ma: this.ma.snapshot(),
+      activeProfile: s.activeProfile,
+      profiles: s.profiles.map((p) => profileSummary(p, s.activeProfile)),
+      props: this.listProps(),
+      layouts: s.layouts,
+      theme: this.#activeProfile().theme,
+      playlists: this.#activeProfile().playlists,
     };
+  }
+
+  #activeProfile() {
+    const d = this.store.data;
+    return d.profiles.find((p) => p.id === d.activeProfile) ?? d.profiles[0];
   }
 
   // ---------------------------------------------------------------- device
@@ -414,6 +432,8 @@ export class Hub extends EventEmitter {
   removeUnit(id) {
     const unit = this.unit(id);
     if (id === this.defaultUnit.id) throw new RegistryError(409, 'The default device cannot be removed; make another device the default first');
+    const bound = this.store.data.props.filter((p) => p.output?.device === id).map((p) => p.id);
+    if (bound.length) throw new ApiError(409, 'PROP_BOUND', `Device ${id} is used by prop${bound.length > 1 ? 's' : ''}: ${bound.join(', ')}`);
     const list = this.store.data.devices;
     list.splice(list.indexOf(unit.config), 1);
     this.units.delete(id);
@@ -574,7 +594,7 @@ export class Hub extends EventEmitter {
   }
 
   // ---------------------------------------------------------------- scenes & schedules
-  static ACTION_TYPES = new Set(['power', 'effect', 'relay', 'relaysAll', 'sleep', 'volume', 'volumeRamp', 'play', 'pause', 'stop', 'scene', 'wait', 'maPlay', 'maTransport', 'maVolume']);
+  static ACTION_TYPES = new Set(['power', 'effect', 'relay', 'relaysAll', 'sleep', 'volume', 'volumeRamp', 'play', 'pause', 'stop', 'scene', 'wait', 'maPlay', 'maTransport', 'maVolume', 'prop']);
   static MAX_SCENE_DEPTH = 8;
   static MAX_SCENE_STEPS = 1000;
 
@@ -593,6 +613,10 @@ export class Hub extends EventEmitter {
       const n = typeof v === 'string' && v.trim() === '' ? NaN : Number(v);
       if (v === null || typeof v === 'boolean' || !Number.isInteger(n) || n < min || n > max) throw new RegistryError(400, `${a.type}: ${name} must be an integer from ${min} to ${max}`);
     };
+    if (a.type === 'prop') {
+      if (a.role !== undefined) throw new RegistryError(400, 'prop: role is only valid in packs; use prop with a prop id');
+      if (a.on !== undefined) throw new RegistryError(400, 'prop: use state (on, off, toggle or pulse), not on');
+    }
     if (a.on !== undefined && typeof a.on !== 'boolean') throw new RegistryError(400, `${a.type}: on must be true or false`);
     this.#checkStagger(a.staggerMs);
     switch (a.type) {
@@ -602,6 +626,13 @@ export class Hub extends EventEmitter {
       case 'wait': num(a.seconds, 'seconds'); break;
       case 'volume': num(a.value, 'value'); break;
       case 'volumeRamp': num(a.to, 'to'); num(a.minutes, 'minutes'); break;
+      case 'prop':
+        if (typeof a.prop !== 'string' || !ID_RE.test(a.prop)) throw new RegistryError(400, 'prop: prop must be a prop id');
+        if (!PROP_STATES.includes(a.state)) throw new RegistryError(400, `prop: state must be one of ${PROP_STATES.join(', ')}`);
+        if (a.ms !== undefined && (a.state !== 'pulse' || typeof a.ms !== 'number' || !Number.isInteger(a.ms) || a.ms < 50 || a.ms > 60000)) {
+          throw new RegistryError(400, a.state === 'pulse' ? 'prop: ms must be an integer from 50 to 60000' : 'prop: ms is only for pulse');
+        }
+        break;
       case 'scene': if (typeof a.id !== 'string') throw new RegistryError(400, 'scene: id required'); break;
       case 'play': if (a.takeOver !== undefined && typeof a.takeOver !== 'boolean') throw new RegistryError(400, 'play: takeOver must be true or false'); break;
       case 'maPlay':
@@ -632,6 +663,7 @@ export class Hub extends EventEmitter {
   /** Who a step targets: unit/group fan-out targets, a unit for the Music Assistant steps (404 if unknown), else null. */
   #planFor(a) {
     if (['power', 'effect', 'relay', 'relaysAll', 'sleep'].includes(a.type)) return this.resolve(a.device, a.staggerMs);
+    if (a.type === 'prop') return this.#propTarget(a.prop);
     if (a.type === 'maPlay' || a.type === 'maTransport' || a.type === 'maVolume') return this.#unitFor(a.device);
     return null;
   }
@@ -640,16 +672,16 @@ export class Hub extends EventEmitter {
    * Run-time check: shapes, unit/group existence, nested scenes (skipping any already on the stack), and a total
    * budget of Hub.MAX_SCENE_STEPS visited steps across all nesting. Returns the target plan.
    */
-  #validateActions(actions, stack = [], budget = { steps: 0 }) {
+  #validateActions(actions, stack = [], budget = { steps: 0 }, scenes = this.store.data.scenes) {
     this.#checkActionList(actions);
     return actions.map((a) => {
       if (++budget.steps > Hub.MAX_SCENE_STEPS) throw new RegistryError(400, `Scene expands to more than ${Hub.MAX_SCENE_STEPS} steps`);
       const plan = this.#planFor(a);
       if (a.type === 'scene' && !stack.includes(a.id)) {
-        const sc = this.store.data.scenes.find((x) => x.id === a.id);
+        const sc = scenes.find((x) => x.id === a.id);
         if (sc) {
           if (stack.length >= Hub.MAX_SCENE_DEPTH) throw new RegistryError(400, `Scenes are nested more than ${Hub.MAX_SCENE_DEPTH} deep`);
-          this.#validateActions(sc.actions, [...stack, a.id], budget);
+          this.#validateActions(sc.actions, [...stack, a.id], budget, scenes);
         }
       }
       return plan;
@@ -657,9 +689,11 @@ export class Hub extends EventEmitter {
   }
 
   /** `stack` holds the ids of the scenes currently running in this call chain; a scene already on it is skipped. */
-  async runActions(actions = [], { stack = [], validated = false } = {}) {
+  async runActions(actions = [], { stack = [], validated = false, scenes } = {}) {
+    // The scene list is captured once, so one run keeps one profile even if activate lands mid-run.
+    scenes ??= this.store.data.scenes;
     // Validate everything first: nothing is sent when any step (or nested step) is bad. A nested run was validated with its parent.
-    const plan = validated ? actions.map((a) => this.#planFor(a)) : this.#validateActions(actions, stack);
+    const plan = validated ? actions.map((a) => this.#planFor(a)) : this.#validateActions(actions, stack, { steps: 0 }, scenes);
     const fan = (targets, fn) => fanOut(targets, fn, { timers: this.fanoutTimers });
     for (const [i, a] of actions.entries()) {
       const targets = plan[i];
@@ -694,10 +728,11 @@ export class Hub extends EventEmitter {
         case 'pause': await this.#activeStep((p) => p.pause()); break;
         case 'stop': await this.#activeStep((p) => p.stop()); break;
         case 'scene': {
-          const sc = this.store.data.scenes.find((x) => x.id === a.id);
-          if (sc && !stack.includes(a.id)) await this.runActions(sc.actions, { stack: [...stack, a.id], validated: true });
+          const sc = scenes.find((x) => x.id === a.id);
+          if (sc && !stack.includes(a.id)) await this.runActions(sc.actions, { stack: [...stack, a.id], validated: true, scenes });
           break;
         }
+        case 'prop': await this.#runPropStep(targets.prop, a); break;
         case 'wait': await new Promise((r) => setTimeout(r, Number(a.seconds) * 1000)); break;
         default: throw new Error(`Unknown action ${a.type}`);
       }
@@ -705,9 +740,245 @@ export class Hub extends EventEmitter {
   }
 
   async runScene(id) {
-    const sc = this.store.data.scenes.find((s) => s.id === id);
+    const scenes = this.store.data.scenes;
+    const sc = scenes.find((s) => s.id === id);
     if (!sc) throw new Error('Unknown scene');
-    await this.runActions(sc.actions, { stack: [id] });
+    await this.runActions(sc.actions, { stack: [id], scenes });
+  }
+
+  // ---------------------------------------------------------------- props (S05)
+  /** The stored prop and its unit; 404 for either missing. Runs in the validation pass, so a bad step sends nothing. */
+  #propTarget(id) {
+    const prop = this.store.data.props.find((p) => p.id === id);
+    if (!prop) throw new RegistryError(404, `Unknown prop: ${id}`);
+    const unit = this.units.get(prop.output?.device);
+    if (!unit) throw new RegistryError(404, `Prop ${id} is bound to a missing device: ${prop.output?.device}`);
+    return { prop, unit };
+  }
+
+  #propView(p) {
+    const state = propState(p, this.units);
+    return { ...p, state, status: state === null ? 'unbound' : 'ok' };
+  }
+
+  listProps() { return this.store.data.props.map((p) => this.#propView(p)); }
+
+  getProp(id) {
+    const p = this.store.data.props.find((x) => x.id === id);
+    if (!p) throw new RegistryError(404, `Unknown prop: ${id}`);
+    return this.#propView(p);
+  }
+
+  #propHold(ms) {
+    return new Promise((resolve) => {
+      const w = { handle: null, resolve };
+      w.handle = setTimeout(() => { this.propTimers.delete(w); resolve(); }, ms);
+      this.propTimers.add(w);
+    });
+  }
+
+  /** The existing Unit methods only: no wire format here. The unit is looked up again, the gate may have waited. */
+  async #driveProp(prop, on) {
+    const unit = this.units.get(prop.output.device);
+    if (!unit) throw new RegistryError(404, `Prop ${prop.id} is bound to a missing device: ${prop.output.device}`);
+    if (prop.output.kind === 'relay') return unit.setRelay(prop.output.ch, on);
+    return on ? unit.setEffect(prop.output.n) : unit.setPower(false);
+  }
+
+  #gated(prop, state) { return this.propGate.run(prop, state, () => this.#driveProp(prop, state === 'on')); }
+
+  async #runPropStep(prop, a) {
+    if (a.state === 'pulse') {
+      await this.#gated(prop, 'on');
+      await this.#propHold(Math.max(a.ms ?? 1000, Number(prop.minOnMs) || 0));
+      if (this.disposed) return;
+      await this.#gated(prop, 'off');
+      return;
+    }
+    await this.#gated(prop, a.state === 'toggle' ? resolveToggle(prop, this.units) : a.state);
+  }
+
+  /** POST /api/props/:id/state: the same path as the `prop` action. */
+  async setPropState(id, state, { ms } = {}) {
+    const step = { type: 'prop', prop: id, state };
+    if (ms !== undefined) step.ms = ms;
+    await this.runActions([step]);
+    return this.getProp(id);
+  }
+
+  createProp(body = {}) {
+    const props = this.store.data.props;
+    let id = body?.id;
+    if (id === undefined || id === null) id = uniqueSlug(body?.name, (x) => props.some((p) => p.id === x), 'prop');
+    const out = validateProp({ ...body, id }, { units: this.units, props });
+    if (body?.id !== undefined && body?.id !== null && props.some((p) => p.id === id)) throw new RegistryError(409, `id ${id} is already in use`);
+    props.push(out);
+    this.store.save();
+    this.changed();
+    return this.#propView(out);
+  }
+
+  updateProp(id, body = {}) {
+    const props = this.store.data.props;
+    const i = props.findIndex((p) => p.id === id);
+    if (i < 0) throw new RegistryError(404, `Unknown prop: ${id}`);
+    const out = validateProp({ ...body, id }, { units: this.units, existing: props[i], props });
+    props[i] = out;
+    this.store.save();
+    this.changed();
+    return this.#propView(out);
+  }
+
+  removeProp(id) {
+    const d = this.store.data;
+    if (!d.props.some((p) => p.id === id)) throw new RegistryError(404, `Unknown prop: ${id}`);
+    const refs = propRefs(d.profiles, id);
+    if (refs.length) throw Object.assign(new ApiError(409, 'PROP_IN_USE', `Prop ${id} is used by ${refs.length} scene or schedule step list(s)`), { refs });
+    d.props = d.props.filter((p) => p.id !== id);
+    for (const l of d.layouts) {
+      l.props = l.props.filter((x) => x !== id);
+      delete l.positions[id];
+    }
+    this.store.save();
+    this.changed();
+  }
+
+  // ---------------------------------------------------------------- layouts (S05)
+  listLayouts() { return this.store.data.layouts; }
+
+  getLayout(id) {
+    const l = this.store.data.layouts.find((x) => x.id === id);
+    if (!l) throw new RegistryError(404, `Unknown layout: ${id}`);
+    return l;
+  }
+
+  createLayout(body = {}) {
+    const d = this.store.data;
+    let id = body?.id;
+    const given = id !== undefined && id !== null;
+    if (!given) id = uniqueSlug(body?.name, (x) => d.layouts.some((l) => l.id === x), 'layout');
+    const out = validateLayout({ ...body, id }, { props: d.props });
+    if (given && d.layouts.some((l) => l.id === id)) throw new RegistryError(409, `id ${id} is already in use`);
+    d.layouts.push(out);
+    this.store.save();
+    this.changed();
+    return out;
+  }
+
+  updateLayout(id, body = {}) {
+    const d = this.store.data;
+    const i = d.layouts.findIndex((l) => l.id === id);
+    if (i < 0) throw new RegistryError(404, `Unknown layout: ${id}`);
+    const out = validateLayout({ ...body, id }, { props: d.props });
+    d.layouts[i] = out;
+    this.store.save();
+    this.changed();
+    return out;
+  }
+
+  removeLayout(id) {
+    const d = this.store.data;
+    if (!d.layouts.some((l) => l.id === id)) throw new RegistryError(404, `Unknown layout: ${id}`);
+    const users = d.profiles.filter((p) => p.layout === id).map((p) => p.id);
+    if (users.length) throw new ApiError(409, 'LAYOUT_IN_USE', `Layout ${id} is used by profile(s): ${users.join(', ')}`);
+    d.layouts = d.layouts.filter((l) => l.id !== id);
+    this.store.save();
+    this.changed();
+  }
+
+  // ---------------------------------------------------------------- profiles (S05)
+  listProfiles() {
+    const d = this.store.data;
+    return d.profiles.map((p) => profileSummary(p, d.activeProfile));
+  }
+
+  getProfile(id) {
+    const p = this.store.data.profiles.find((x) => x.id === id);
+    if (!p) throw new RegistryError(404, `Unknown profile: ${id}`);
+    return p;
+  }
+
+  createProfile(body = {}) {
+    const d = this.store.data;
+    const checkActions = (list) => this.#checkActionList(list);
+    const isObj = body !== null && typeof body === 'object' && !Array.isArray(body);
+    if (!isObj) throw new RegistryError(400, 'profile must be an object');
+    let id = body.id;
+    const given = id !== undefined && id !== null;
+    if (!given) id = uniqueSlug(body.name, (x) => d.profiles.some((p) => p.id === x), 'profile');
+    let from = null;
+    if (body.copyFrom !== undefined && body.copyFrom !== null) {
+      from = typeof body.copyFrom === 'string' ? d.profiles.find((p) => p.id === body.copyFrom) : undefined;
+      if (!from) throw new RegistryError(404, `Unknown profile: ${String(body.copyFrom)}`);
+    }
+    const input = { ...body, id };
+    if (from) for (const k of ['scenes', 'schedules', 'stations']) if (input[k] === undefined) input[k] = from[k];
+    const out = validateProfile(input, { layouts: d.layouts, checkActions });
+    if (given && d.profiles.some((p) => p.id === id)) throw new RegistryError(409, `id ${id} is already in use`);
+    d.profiles.push(out);
+    this.store.save();
+    this.changed();
+    return out;
+  }
+
+  updateProfile(id, body = {}) {
+    const d = this.store.data;
+    const i = d.profiles.findIndex((p) => p.id === id);
+    if (i < 0) throw new RegistryError(404, `Unknown profile: ${id}`);
+    const out = validateProfile(body, { layouts: d.layouts, checkActions: (list) => this.#checkActionList(list), existing: d.profiles[i] });
+    d.profiles[i] = { ...d.profiles[i], ...out };
+    this.store.save();
+    this.changed();
+    return d.profiles[i];
+  }
+
+  deleteProfile(id) {
+    const d = this.store.data;
+    if (!d.profiles.some((p) => p.id === id)) throw new RegistryError(404, `Unknown profile: ${id}`);
+    if (d.profiles.length === 1) throw new ApiError(409, 'PROFILE_LAST', 'The last profile cannot be deleted');
+    if (d.activeProfile === id) throw new ApiError(409, 'PROFILE_ACTIVE', 'The active profile cannot be deleted; activate another one first');
+    d.profiles = d.profiles.filter((p) => p.id !== id);
+    this.store.save();
+    this.changed();
+  }
+
+  /**
+   * Atomic switch: one synchronous block, no await, so nothing observes a half-switched state. Does not stop in-flight
+   * runs (they keep their captured profile), the sleep timer, or any prop. Firing keys are namespaced by profile, so
+   * A -> B -> A inside a minute never double fires.
+   */
+  activateProfile(id) {
+    const d = this.store.data;
+    const target = d.profiles.find((p) => p.id === id);
+    if (!target) throw new RegistryError(404, `Unknown profile: ${id}`);
+    const previous = d.activeProfile;
+    if (previous === id) return { activeProfile: id, previous, changed: false };
+    d.activeProfile = id;
+    this.store.save();
+    this.publish(EVENTS.PROFILE_ACTIVATED, { from: previous, to: id, name: target.name });
+    this.changed();
+    return { activeProfile: id, previous, changed: true };
+  }
+
+  exportProfile(id) {
+    const d = this.store.data;
+    return exportPack(this.getProfile(id), { props: d.props, layouts: d.layouts, defaultDevice: this.defaultUnit.id });
+  }
+
+  importPlan(body = {}) { return planImport(body?.pack, { props: this.store.data.props }); }
+
+  importCommit(body = {}) {
+    const d = this.store.data;
+    const b = body ?? {};
+    const { profile, layout } = buildImport(b.pack, b.mapping, {
+      props: d.props, existingProfileIds: d.profiles.map((p) => p.id), existingLayoutIds: d.layouts.map((l) => l.id),
+      enableSchedules: b.enableSchedules, id: b.id, name: b.name, checkActions: (list) => this.#checkActionList(list),
+    });
+    if (layout) d.layouts.push(layout);
+    d.profiles.push(profile);
+    this.store.save();
+    this.changed();
+    return { profile, layout };
   }
 
   tickSchedules(now = new Date()) {
@@ -715,7 +986,7 @@ export class Hub extends EventEmitter {
     const dayKey = now.toISOString().slice(0, 10);
     for (const s of this.store.data.schedules) {
       if (!s.enabled || s.time !== hhmm || !(s.days?.length ? s.days.includes(now.getDay()) : true)) continue;
-      const key = `${s.id}@${dayKey}T${hhmm}`;
+      const key = `${this.store.data.activeProfile}/${s.id}@${dayKey}T${hhmm}`;
       if (this.firedKeys.has(key)) continue;
       this.firedKeys.add(key);
       if (this.firedKeys.size > 500) this.firedKeys = new Set([...this.firedKeys].slice(-100));
@@ -751,6 +1022,9 @@ export class Hub extends EventEmitter {
     for (const h of this.fanoutTimers) clearTimeout(h);
     this.fanoutTimers.clear();
     this.clearSleepTimer();
+    this.propGate.dispose();
+    for (const w of this.propTimers) { clearTimeout(w.handle); w.resolve(); }
+    this.propTimers.clear();
     this.player.dispose();
     this.ma.dispose();
     for (const u of this.units.values()) u.dispose();

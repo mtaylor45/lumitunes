@@ -4,6 +4,9 @@
 // No imports, no I/O: pure constants and helpers.
 
 /** ⚠ Default MA server port and WebSocket path: ws://<host>:8095/ws */
+/** A Music Assistant media uri such as spotify://track/id (used by maPlay and profile playlists). */
+export const MA_URI_RE = /^[a-z0-9_.+-]+:\/\/\S+$/;
+
 export const DEFAULT_PORT = 8095;
 export const DEFAULT_PATH = '/ws';
 

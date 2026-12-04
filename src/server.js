@@ -156,6 +156,28 @@ export function buildRoutes(hub) {
     'POST /api/player/volume': (_, b) => hub.activePlayer.setVolume(b.volume),
     'POST /api/player/mode': (_, b) => hub.activePlayer.setMode(b.mode),
 
+    // Props, layouts, profiles (S05)
+    'GET /api/props': () => hub.listProps(),
+    'POST /api/props': (_, b) => hub.createProp(b),
+    'GET /api/props/:id': (p) => hub.getProp(p.id),
+    'PUT /api/props/:id': (p, b) => hub.updateProp(p.id, b),
+    'DELETE /api/props/:id': (p) => hub.removeProp(p.id),
+    'POST /api/props/:id/state': (p, b) => hub.setPropState(p.id, b?.state, { ms: b?.ms }),
+    'GET /api/layouts': () => hub.listLayouts(),
+    'POST /api/layouts': (_, b) => hub.createLayout(b),
+    'GET /api/layouts/:id': (p) => hub.getLayout(p.id),
+    'PUT /api/layouts/:id': (p, b) => hub.updateLayout(p.id, b),
+    'DELETE /api/layouts/:id': (p) => hub.removeLayout(p.id),
+    'GET /api/profiles': () => hub.listProfiles(),
+    'POST /api/profiles/import': (_, b) => hub.importPlan(b),
+    'POST /api/profiles/import/commit': (_, b) => hub.importCommit(b),
+    'POST /api/profiles': (_, b) => hub.createProfile(b),
+    'GET /api/profiles/:id': (p) => hub.getProfile(p.id),
+    'PUT /api/profiles/:id': (p, b) => hub.updateProfile(p.id, b),
+    'DELETE /api/profiles/:id': (p) => hub.deleteProfile(p.id),
+    'POST /api/profiles/:id/activate': (p) => hub.activateProfile(p.id),
+    'GET /api/profiles/:id/export': (p) => hub.exportProfile(p.id),
+
     // Scenes, schedules, radio
     ...crud('scenes'),
     ...crud('schedules'),
@@ -206,9 +228,9 @@ export async function createServer({ port = 8080, dataDir = './data', musicDir =
       throw new HttpError(404, 'not found');
     } catch (e) {
       const status = e.status || (e instanceof RangeError ? 400 : 500);
-      const code = typeof e.code === 'string' && /^MA_[A-Z_]+$/.test(e.code) ? e.code
+      const code = typeof e.code === 'string' && /^((MA|PROP|PROFILE|LAYOUT|PACK)_[A-Z_]+|RATE_LIMITED)$/.test(e.code) ? e.code
         : ({ 400: 'BAD_REQUEST', 401: 'UNAUTHORIZED', 404: 'NOT_FOUND', 409: 'CONFLICT', 413: 'TOO_LARGE' }[status] ?? (status >= 500 ? 'INTERNAL' : 'BAD_REQUEST'));
-      if (!res.headersSent) send(res, status, { error: e.message, code });
+      if (!res.headersSent) send(res, status, Array.isArray(e.refs) ? { error: e.message, code, refs: e.refs } : { error: e.message, code });
     }
   });
 

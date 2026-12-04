@@ -1,13 +1,12 @@
 // Season profiles, layouts and shareable packs. Pure functions over plain data (no I/O, no timers).
 import { ApiError } from './api-error.js';
+import { MA_URI_RE } from './ma/protocol.js';
 import { ID_RE, ROLE_RE, PROP_TYPES, uniqueSlug } from './props.js';
 
 export const PACK_FORMAT = 'lumitunes-profile';
 export const PACK_VERSION = 1;
 export const PACK_LIMITS = Object.freeze({ scenes: 100, schedules: 100, stations: 100, playlists: 50, roles: 50 });
 
-// Same rule as hub.js MA_URI_RE (not exported there).
-const MA_URI_RE = /^[a-z0-9_.+-]+:\/\/\S+$/;
 const ACCENT_RE = /^#[0-9a-fA-F]{6}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
