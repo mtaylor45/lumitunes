@@ -882,7 +882,7 @@
       "startedAt": "2026-12-04T07:25:00Z",
       "completedAt": "2026-12-04T09:25:00Z",
       "baseCommit": "751b4299937dc367f65f67406a69a85366ae682d",
-      "pr": null,
+      "pr": 8,
       "agentDispatches": [
         {
           "agent": "lt-architect",
