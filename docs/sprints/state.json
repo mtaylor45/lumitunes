@@ -908,6 +908,11 @@
           "agent": "lt-backend-dev",
           "task": "D5 (B4 carried: ownership gap, fade guard, ratelimit)",
           "at": "2026-12-04T08:09:00Z"
+        },
+        {
+          "agent": "lt-cicd-engineer",
+          "task": "D6 (C1 sample packs, PACKS.md, CHANGELOG)",
+          "at": "2026-12-04T08:15:00Z"
         }
       ],
       "modelLog": [
@@ -945,6 +950,13 @@
           "planned": "sonnet",
           "chosen": "haiku",
           "reason": "medium; conserve one tier down"
+        },
+        {
+          "agent": "lt-cicd-engineer",
+          "task": "C1",
+          "planned": "haiku",
+          "chosen": "haiku",
+          "reason": "low; haiku is the floor"
         }
       ],
       "usageLog": [
@@ -1008,6 +1020,17 @@
             "rateLimit": "allowed_warning seven_day",
             "contextPct": 36,
             "costUsd": 11.45,
+            "budgetMode": "normal"
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-04T08:15:00Z",
+          "gate": "lt-cicd-engineer C1",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 38,
+            "costUsd": 11.89,
             "budgetMode": "normal"
           },
           "mode": "conserve"
