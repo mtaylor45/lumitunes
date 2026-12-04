@@ -923,6 +923,11 @@
           "agent": "lt-cicd-engineer",
           "task": "D8 (C2 CI test floor, flake-hunt job)",
           "at": "2026-12-04T09:00:00Z"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "gate",
+          "at": "2026-12-04T09:10:00Z"
         }
       ],
       "modelLog": [
@@ -981,6 +986,13 @@
           "planned": "haiku",
           "chosen": "haiku",
           "reason": "low"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "gate",
+          "planned": "opus",
+          "chosen": "sonnet",
+          "reason": "conserve; reviewer floor sonnet"
         }
       ],
       "usageLog": [
@@ -1077,6 +1089,16 @@
             "budgetMode": "normal"
           },
           "mode": "conserve"
+        },
+        {
+          "at": "2026-12-04T09:10:00Z",
+          "gate": "lt-reviewer",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "budgetMode": "normal",
+            "dispatches": 8
+          },
+          "mode": "conserve"
         }
       ],
       "decisions": [
@@ -1097,7 +1119,8 @@
         "Unnamed flake identified: A10 mapping (ma.test.js) asserted the mapping right after 'connected', before the player list was re-read. Orchestrator fixed it in test code by waiting for connected AND the main row resolved; the deepEqual is unchanged.",
         "Second timing flake seen under heavy stress: multi-unit 'stagger' (8/10 trials in tolerance, needs 9). Not weakened; carried to S06 with the CI hunt job as the monitor.",
         "Frontend flush: the data points to the runner's JS reporting queue being cut off by process.exit, not the stdout pipe; the same loss hit units.test.js (527/531). --test-force-exit stays: 7 files never exit without it (handle leaks in the prop/profile/pack/actions files). The leak hunt is carried; the C2 # tests floor is the safety net.",
-        "After T2 + the A10 fix: 531/531 x3."
+        "After T2 + the A10 fix: 531/531 x3.",
+        "C2: CI tees TAP and fails below .github/min-tests (531); flake-hunt.yml is workflow_dispatch only. --test-force-exit kept. Orchestrator made flake-hunt.sh delete passing runs' TAP, as its header says."
       ],
       "reviews": []
     },

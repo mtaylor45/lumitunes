@@ -1,0 +1,40 @@
+name: Flake hunt
+
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: 'Full test-suite runs (positive integer)'
+        required: false
+        default: '30'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  flake-hunt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # Same system packages as the test job, so the PCM test runs instead of skipping.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: npm ci
+      - name: Run the suite N times
+        env:
+          RUNS: ${{ inputs.runs }}
+          OUT: ${{ runner.temp }}/flake-hunt
+        run: test/tools/flake-hunt.sh "$RUNS"
+      # The script keeps each run's TAP in $OUT; upload the folder when any run failed.
+      - name: Upload TAP output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flake-hunt-tap
+          path: ${{ runner.temp }}/flake-hunt
+          if-no-files-found: warn
+          retention-days: 14

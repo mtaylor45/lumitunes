@@ -68,6 +68,7 @@ for i in $(seq 1 "$N"); do
     echo "run $i: FAIL (exit $rc) ${summary}-> $tap"
   else
     passed=$((passed + 1))
+    rm -f "$tap" # only failing runs keep their TAP (a short # tests count is still flagged below)
     echo "run $i: ok ${summary}"
   fi
 done

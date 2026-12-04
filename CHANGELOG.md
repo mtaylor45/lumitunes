@@ -75,6 +75,9 @@ All notable changes to this project are documented here. The format follows
 - Rate limiting on `GET /api/ma/search` (30 a minute, burst 10) and `POST /api/ma/queue/play`
   (20 a minute, burst 5), per client address. A refused request returns 429 `RATE_LIMITED` with
   a `Retry-After` header.
+- CI fails when the test count drops below the floor in `.github/min-tests`, or when any test
+  fails or is cancelled. A `flake-hunt` workflow (manual run, `runs` input, default 30) reruns the
+  suite and uploads the TAP output.
 
 ### Changed
 

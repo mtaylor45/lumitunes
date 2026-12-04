@@ -23,7 +23,51 @@ jobs:
       # ffmpeg lets the experimental PCM end-to-end test run instead of skipping.
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm ci
-      - run: npm test
+      # Keep npm's exit code (pipefail). The TAP goes to a file for the summary step below.
+      - name: Run tests
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee "$RUNNER_TEMP/npm-test.tap"
+      # --test-force-exit can drop reports silently, so the job also checks the count against a floor.
+      - name: Test summary and count floor
+        if: always()
+        shell: bash
+        env:
+          TAP_FILE: ${{ runner.temp }}/npm-test.tap
+          MIN_FILE: .github/min-tests
+        run: |
+          set -u
+          if [ ! -s "$TAP_FILE" ]; then
+            echo "::error::no TAP output at $TAP_FILE (npm test did not run)"
+            exit 1
+          fi
+          get() { grep -E "^# $1 " "$TAP_FILE" | tail -n 1 | awk '{print $3}'; }
+          tests="$(get tests)"; pass="$(get pass)"; fail="$(get fail)"; cancelled="$(get cancelled)"
+          tests="${tests:-0}"; pass="${pass:-0}"; fail="${fail:-0}"; cancelled="${cancelled:-0}"
+          floor="$(tr -d '[:space:]' < "$MIN_FILE")"
+          case "$tests$pass$fail$cancelled$floor" in
+            *[!0-9]*) echo "::error::non-integer count in TAP ($tests/$pass/$fail/$cancelled) or floor ($floor)"; exit 1 ;;
+          esac
+          {
+            echo "### Test summary"
+            echo
+            echo "| Metric | Count |"
+            echo "|---|---|"
+            echo "| # tests | $tests |"
+            echo "| # pass | $pass |"
+            echo "| # fail | $fail |"
+            echo "| # cancelled | $cancelled |"
+            echo "| floor (\`$MIN_FILE\`) | $floor |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          if [ "$fail" -ne 0 ]; then echo "::error::$fail test(s) failed"; status=1; fi
+          if [ "$cancelled" -ne 0 ]; then echo "::error::$cancelled test(s) cancelled"; status=1; fi
+          if [ "$tests" -lt "$floor" ]; then
+            echo "::error::# tests $tests is below the floor $floor in $MIN_FILE (reports may have been dropped)"
+            status=1
+          fi
+          exit $status
 
   docker:
     runs-on: ubuntu-latest
