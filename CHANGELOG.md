@@ -56,9 +56,32 @@ All notable changes to this project are documented here. The format follows
 - Music Assistant mock scenarios for the `ma-mock` demo service: `MA_MOCK_SCENARIO=default|none|no-match|old`.
 - README sections on each music provider (Spotify Premium, Apple Music beta, Pandora unverified,
   free and self-hosted options), the source toggle, and a note on public-performance licensing.
+- Props: a named output on a unit (a relay channel or an effect channel) with a type, switching
+  limits (`minOnMs`, `minOffMs`) and an optional role. `GET/POST /api/props`,
+  `GET/PUT/DELETE /api/props/:id` and `POST /api/props/:id/state`. Deleting a prop that a scene or
+  schedule uses returns 409 with the references.
+- Layouts: a grid of props with positions. `GET/POST /api/layouts` and `GET/PUT/DELETE /api/layouts/:id`.
+- Season profiles: a named set of scenes, schedules, stations, playlists, theme and layout.
+  `GET/POST /api/profiles`, `GET/PUT/DELETE /api/profiles/:id` and `POST /api/profiles/:id/activate`.
+  Activation switches scenes, schedules and stations in one step. `POST /api/profiles` takes
+  `copyFrom` to clone another profile.
+- A `prop` scene and schedule step (`on`, `off`, `toggle` or `pulse`) that drives a prop through
+  a per-prop gate, so a relay or effect is not switched faster than its minimum times.
+- Profile packs (`lumitunes-profile`, version 1): `GET /api/profiles/:id/export`, then a
+  two-step import. `POST /api/profiles/import` shows the roles and suggests props, and
+  `POST /api/profiles/import/commit` takes the role-to-prop mapping. Imported schedules arrive
+  disabled and the profile is not activated. See `docs/PACKS.md`.
+- Sample packs `examples/profiles/halloween.json` and `examples/profiles/christmas.json`.
+- Rate limiting on `GET /api/ma/search` (30 a minute, burst 10) and `POST /api/ma/queue/play`
+  (20 a minute, burst 5), per client address. A refused request returns 429 `RATE_LIMITED` with
+  a `Retry-After` header.
 
 ### Changed
 
+- Data file schema 3. The top-level scenes, schedules and stations move into a default profile,
+  and the file gains top-level `props`, `layouts` and `profiles`. Existing v2 files migrate on
+  first start. The original is kept as `lumitunes.json.v2.bak`, and a file that cannot be migrated
+  is left untouched.
 - `/api/player/*` acts on the speaker's active source. With Music Assistant on a speaker, transport,
   volume and mode go to MA; queue-building routes return 409.
 - Lumitunes playback routes return `409 MA_SOURCE_ACTIVE` while Music Assistant owns the speaker.
@@ -86,6 +109,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Saving Music Assistant settings while a speaker is playing no longer leaves a short window in
+  which Lumitunes can still send renderer commands. The speaker gets exactly one Stop.
+- The sleep-timer fade only runs if the speaker that is audible when the timer fires is still
+  playing.
 - Handing the speaker to Music Assistant while a Lumitunes track is starting can no longer let that track's commands reach the speaker afterwards.
 - Switching a speaker back to Lumitunes stops any volume fade still running on Music Assistant.
 

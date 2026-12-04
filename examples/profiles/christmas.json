@@ -1,0 +1,68 @@
+{
+  "format": "lumitunes-profile",
+  "version": 1,
+  "name": "Christmas",
+  "description": "A tree, string lights, a snowman inflatable and a snow projector. Map the four roles to your own props when you import.",
+  "theme": { "accent": "#d62828" },
+  "roles": [
+    { "role": "tree", "type": "other", "label": "Christmas tree" },
+    { "role": "string-lights", "type": "string-lights", "label": "String lights" },
+    { "role": "inflatable", "type": "inflatable", "label": "Snowman inflatable" },
+    { "role": "projector", "type": "projector", "label": "Snow projector" }
+  ],
+  "layout": {
+    "grid": { "cols": 6, "rows": 4 },
+    "positions": {
+      "string-lights": { "col": 1, "row": 1 },
+      "projector": { "col": 6, "row": 1 },
+      "tree": { "col": 2, "row": 2 },
+      "inflatable": { "col": 5, "row": 3 }
+    }
+  },
+  "scenes": [
+    {
+      "id": "merry",
+      "name": "Merry",
+      "icon": "🎄",
+      "actions": [
+        { "type": "effect", "n": 6 },
+        { "type": "prop", "role": "tree", "state": "on" },
+        { "type": "prop", "role": "string-lights", "state": "on" }
+      ]
+    },
+    {
+      "id": "snow-globe",
+      "name": "Snow globe",
+      "icon": "❄️",
+      "actions": [
+        { "type": "prop", "role": "projector", "state": "on" },
+        { "type": "prop", "role": "inflatable", "state": "on" }
+      ]
+    },
+    {
+      "id": "lights-out",
+      "name": "Lights out",
+      "icon": "⏻",
+      "actions": [
+        { "type": "prop", "role": "tree", "state": "off" },
+        { "type": "prop", "role": "string-lights", "state": "off" },
+        { "type": "prop", "role": "inflatable", "state": "off" },
+        { "type": "prop", "role": "projector", "state": "off" }
+      ]
+    }
+  ],
+  "schedules": [
+    {
+      "id": "evening",
+      "name": "Evening",
+      "enabled": false,
+      "time": "17:00",
+      "days": [],
+      "actions": [{ "type": "scene", "id": "merry" }]
+    }
+  ],
+  "stations": [],
+  "playlists": [
+    { "id": "christmas", "name": "Christmas", "uri": "spotify://playlist/REPLACE-WITH-YOUR-PLAYLIST-ID" }
+  ]
+}

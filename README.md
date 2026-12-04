@@ -173,6 +173,13 @@ and it is never sent back to the browser. The data file is created with permissi
 (readable only by its owner). Anyone with access to that file can read the token, so protect
 `DATA_DIR` as you would any other credential.
 
+### Season profiles and packs
+
+A profile is a named set of scenes and schedules that you can switch in one call. A pack is a
+profile saved as a JSON file that can be imported on another setup, with each role mapped to
+one of your own props. The sample Halloween and Christmas packs are in `examples/profiles/`.
+See [docs/PACKS.md](docs/PACKS.md) for the format and the import steps.
+
 ## Configuration
 
 | Env var | Default | |

@@ -50,3 +50,9 @@ decisions. Sprints add to this list as they close. Tick an item when it's done a
   player events, minimum version). Only that file and the mock defaults should need changes.
 - [ ] **Token path:** note where MA's UI creates a long-lived token, so the README and the card
   hint can name it.
+
+## Added by S05
+
+- [ ] **Relay switching rate (non-blocking):** on the real unit, find the fastest safe on/off cycle for a relay channel. Compare it with the `minOnMs` and `minOffMs` defaults (1000 ms each, which are conservative). Record the result in `docs/PROTOCOL.md` and set the props' limits to match.
+- [ ] **Effect-prop off (non-blocking):** an effect-kind prop turned off calls the unit's power-off, which turns the whole unit off, not only that effect. Confirm this suits your unit and your setup. If not, use a relay prop for anything that must switch on its own.
+- [ ] **Halloween to Christmas on show hardware:** import `examples/profiles/halloween.json` and `christmas.json` with your own props as the mapping, activate Halloween, then Christmas. Confirm that the scenes and schedules change, that the props respond, and that the schedules stay disabled until you enable them.

@@ -913,6 +913,11 @@
           "agent": "lt-cicd-engineer",
           "task": "D6 (C1 sample packs, PACKS.md, CHANGELOG)",
           "at": "2026-12-04T08:15:00Z"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "D7 (T2 carried tests, examples, flake hunt, flush root cause)",
+          "at": "2026-12-04T08:22:00Z"
         }
       ],
       "modelLog": [
@@ -957,6 +962,13 @@
           "planned": "haiku",
           "chosen": "haiku",
           "reason": "low; haiku is the floor"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T2",
+          "planned": "sonnet",
+          "chosen": "haiku",
+          "reason": "medium; conserve one tier down"
         }
       ],
       "usageLog": [
@@ -1031,6 +1043,16 @@
             "rateLimit": "allowed_warning seven_day",
             "contextPct": 38,
             "costUsd": 11.89,
+            "budgetMode": "normal"
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-04T08:22:00Z",
+          "gate": "lt-test-engineer T2",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 40,
             "budgetMode": "normal"
           },
           "mode": "conserve"

@@ -1,0 +1,70 @@
+{
+  "format": "lumitunes-profile",
+  "version": 1,
+  "name": "Halloween",
+  "description": "Fog, a skeleton, a spotlight and string lights. Map the four roles to your own props when you import.",
+  "theme": { "accent": "#ff7a00" },
+  "roles": [
+    { "role": "fogger", "type": "fogger", "label": "Fog machine" },
+    { "role": "skeleton", "type": "animatronic", "label": "Skeleton" },
+    { "role": "spotlight", "type": "spotlight", "label": "Spotlight" },
+    { "role": "string-lights", "type": "string-lights", "label": "String lights" }
+  ],
+  "layout": {
+    "grid": { "cols": 6, "rows": 4 },
+    "positions": {
+      "string-lights": { "col": 1, "row": 1 },
+      "skeleton": { "col": 4, "row": 1 },
+      "spotlight": { "col": 6, "row": 2 },
+      "fogger": { "col": 1, "row": 3 }
+    }
+  },
+  "scenes": [
+    {
+      "id": "scare",
+      "name": "Scare",
+      "icon": "💀",
+      "actions": [
+        { "type": "prop", "role": "fogger", "state": "pulse", "ms": 3000 },
+        { "type": "prop", "role": "skeleton", "state": "on" }
+      ]
+    },
+    {
+      "id": "witching-hour",
+      "name": "Witching hour",
+      "icon": "🦇",
+      "actions": [
+        { "type": "effect", "n": 2 },
+        { "type": "prop", "role": "spotlight", "state": "on" },
+        { "type": "prop", "role": "string-lights", "state": "on" }
+      ]
+    },
+    {
+      "id": "lights-out",
+      "name": "Lights out",
+      "icon": "⏻",
+      "actions": [
+        { "type": "prop", "role": "fogger", "state": "off" },
+        { "type": "prop", "role": "skeleton", "state": "off" },
+        { "type": "prop", "role": "spotlight", "state": "off" },
+        { "type": "prop", "role": "string-lights", "state": "off" }
+      ]
+    }
+  ],
+  "schedules": [
+    {
+      "id": "dusk",
+      "name": "Dusk",
+      "enabled": false,
+      "time": "18:30",
+      "days": [],
+      "actions": [{ "type": "scene", "id": "witching-hour" }]
+    }
+  ],
+  "stations": [
+    { "id": "somafm-dronezone", "name": "SomaFM Drone Zone", "url": "https://ice1.somafm.com/dronezone-128-mp3" }
+  ],
+  "playlists": [
+    { "id": "spooky", "name": "Spooky", "uri": "spotify://playlist/REPLACE-WITH-YOUR-PLAYLIST-ID" }
+  ]
+}
