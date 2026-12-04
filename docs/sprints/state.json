@@ -883,8 +883,22 @@
       "completedAt": null,
       "baseCommit": "751b4299937dc367f65f67406a69a85366ae682d",
       "pr": null,
-      "agentDispatches": [],
-      "modelLog": [],
+      "agentDispatches": [
+        {
+          "agent": "lt-architect",
+          "task": "design",
+          "at": "2026-12-04T07:27:00Z"
+        }
+      ],
+      "modelLog": [
+        {
+          "agent": "lt-architect",
+          "task": "design",
+          "planned": "opus",
+          "chosen": "sonnet",
+          "reason": "conserve: one tier down"
+        }
+      ],
       "usageLog": [
         {
           "at": "2026-12-04T07:25:00Z",
@@ -894,6 +908,15 @@
             "contextPct": 0,
             "budgetMode": "normal",
             "modelFallback": "none"
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-04T07:27:00Z",
+          "gate": "lt-architect",
+          "signals": {
+            "rateLimit": "absent",
+            "budgetMode": "normal"
           },
           "mode": "conserve"
         }
