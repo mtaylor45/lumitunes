@@ -118,7 +118,10 @@ test('A8 PUT /api/ma/settings -> connected; the token never leaves the server; t
   assert.equal(initial.enabled, false, 'off by default');
   assert.equal(initial.hasToken, false);
   const state0 = await env.ok('GET', '/api/state');
-  assert.equal(Object.keys(state0).at(-1), 'ma', 'state.ma is appended last (after groups)');
+  const keys0 = Object.keys(state0);
+  // S05 appends its keys after `ma`; `ma` still follows `groups` directly.
+  assert.equal(keys0[keys0.indexOf('groups') + 1], 'ma', 'state.ma follows groups');
+  assert.deepEqual(keys0.slice(keys0.indexOf('ma') + 1), ['activeProfile', 'profiles', 'props', 'layouts', 'theme', 'playlists'], 'only the S05 keys follow ma');
 
   const put = await env.ok('PUT', '/api/ma/settings', { enabled: true, url: `127.0.0.1:${mock.port}`, token: TOKEN });
   assert.equal(put.enabled, true);
@@ -257,7 +260,9 @@ test('A10 mapping: UDN auto-map, manual sticks across reconnect, 404/400, removi
   const conns = mock.connections.length;
   mock.dropAll();
   await until(() => mock.connections.length > conns, 6000, 'the server reconnects');
-  const back = await env.waitMa((m) => m.status.state === 'connected', 6000, 'connected again');
+  // 'connected' is published before the player list is re-read, so wait for the row to be resolved too
+  // (S05 flake hunt: asserting at 'connected' alone saw ok:false / playerName null under load).
+  const back = await env.waitMa((m) => m.status.state === 'connected' && m.mapping.find((x) => x.device === 'main')?.ok, 6000, 'connected again with main resolved');
   assert.deepEqual(back.mapping.find((x) => x.device === 'main'), { device: 'main', playerId: 'chromecast_kitchen', playerName: 'Kitchen', how: 'manual', ok: true, source: 'lumitunes' });
   mock.setPlayers([maPlayer({ id: sim.uuid, name: 'LiteTunes (renamed)', ip: '10.9.9.9' }), kitchen]);
   await wait(200);

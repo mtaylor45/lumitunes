@@ -632,7 +632,7 @@ test('S04 sources survive setMapping and are dropped with the unit; ma.sources i
   assert.deepEqual(env.hub.store.data.ma.sources, { main: 'music-assistant' }, 'removed with the unit');
   env.hub.store.flush();
   const saved = JSON.parse((await import('node:fs')).readFileSync(`${env.dataDir}/lumitunes.json`, 'utf8'));
-  assert.equal(saved.schemaVersion, 2);
+  assert.equal(saved.schemaVersion, 3); // S05 bumped the schema (v2 -> v3 profiles migration)
   assert.deepEqual(saved.ma.sources, { main: 'music-assistant' });
 });
 

@@ -877,15 +877,259 @@
     {
       "id": "S05",
       "title": "Seasonal I: props, layouts, season profiles",
-      "status": "pending",
+      "status": "done",
       "hardStop": false,
-      "startedAt": null,
-      "completedAt": null,
-      "baseCommit": null,
-      "pr": null,
-      "agentDispatches": 0,
-      "modelLog": [],
-      "usageLog": []
+      "startedAt": "2026-12-04T07:25:00Z",
+      "completedAt": "2026-12-04T09:25:00Z",
+      "baseCommit": "751b4299937dc367f65f67406a69a85366ae682d",
+      "pr": 8,
+      "agentDispatches": [
+        {
+          "agent": "lt-architect",
+          "task": "design",
+          "at": "2026-12-04T07:27:00Z"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T1",
+          "at": "2026-12-04T07:33:00Z"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "D2+D3 (B1 store/events, B2 api-error/props/profiles)",
+          "at": "2026-12-04T07:57:00Z"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "D4 (B3 hub+server)",
+          "at": "2026-12-04T08:04:00Z"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "D5 (B4 carried: ownership gap, fade guard, ratelimit)",
+          "at": "2026-12-04T08:09:00Z"
+        },
+        {
+          "agent": "lt-cicd-engineer",
+          "task": "D6 (C1 sample packs, PACKS.md, CHANGELOG)",
+          "at": "2026-12-04T08:15:00Z"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "D7 (T2 carried tests, examples, flake hunt, flush root cause)",
+          "at": "2026-12-04T08:22:00Z"
+        },
+        {
+          "agent": "lt-cicd-engineer",
+          "task": "D8 (C2 CI test floor, flake-hunt job)",
+          "at": "2026-12-04T09:00:00Z"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "gate",
+          "at": "2026-12-04T09:10:00Z"
+        }
+      ],
+      "modelLog": [
+        {
+          "agent": "lt-architect",
+          "task": "design",
+          "planned": "opus",
+          "chosen": "sonnet",
+          "reason": "conserve: one tier down"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T1",
+          "planned": "sonnet",
+          "chosen": "opus",
+          "reason": "design marks high; normal mode"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "D2+D3",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "D3 high -> opus; conserve -> sonnet; D2 grouped in"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "D4",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "high -> opus; conserve -> sonnet"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "D5",
+          "planned": "sonnet",
+          "chosen": "haiku",
+          "reason": "medium; conserve one tier down"
+        },
+        {
+          "agent": "lt-cicd-engineer",
+          "task": "C1",
+          "planned": "haiku",
+          "chosen": "haiku",
+          "reason": "low; haiku is the floor"
+        },
+        {
+          "agent": "lt-test-engineer",
+          "task": "T2",
+          "planned": "sonnet",
+          "chosen": "haiku",
+          "reason": "medium; conserve one tier down"
+        },
+        {
+          "agent": "lt-cicd-engineer",
+          "task": "C2",
+          "planned": "haiku",
+          "chosen": "haiku",
+          "reason": "low"
+        },
+        {
+          "agent": "lt-reviewer",
+          "task": "gate",
+          "planned": "opus",
+          "chosen": "sonnet",
+          "reason": "conserve; reviewer floor sonnet"
+        }
+      ],
+      "usageLog": [
+        {
+          "at": "2026-12-04T07:25:00Z",
+          "gate": "sprint-start",
+          "signals": {
+            "rateLimit": "rate_limit_info absent; handoff reported allowed_warning seven_day until 2026-12-09T20:00Z",
+            "contextPct": 0,
+            "budgetMode": "normal",
+            "modelFallback": "none"
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-04T07:27:00Z",
+          "gate": "lt-architect",
+          "signals": {
+            "rateLimit": "absent",
+            "budgetMode": "normal"
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-04T07:33:00Z",
+          "gate": "lt-test-engineer T1",
+          "signals": {
+            "rateLimit": "allowed five_hour, no overage",
+            "contextPct": 28,
+            "costUsd": 1.37,
+            "budgetMode": "normal"
+          },
+          "mode": "normal"
+        },
+        {
+          "at": "2026-12-04T07:57:00Z",
+          "gate": "lt-backend-dev D2+D3",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day, resets 2026-12-09T20:00Z",
+            "contextPct": 30,
+            "costUsd": 9.46,
+            "budgetMode": "normal"
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-04T08:04:00Z",
+          "gate": "lt-backend-dev D4",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 33,
+            "costUsd": 10.65,
+            "budgetMode": "normal"
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-04T08:09:00Z",
+          "gate": "lt-backend-dev D5",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 36,
+            "costUsd": 11.45,
+            "budgetMode": "normal"
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-04T08:15:00Z",
+          "gate": "lt-cicd-engineer C1",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 38,
+            "costUsd": 11.89,
+            "budgetMode": "normal"
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-04T08:22:00Z",
+          "gate": "lt-test-engineer T2",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 40,
+            "budgetMode": "normal"
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-04T09:00:00Z",
+          "gate": "lt-cicd-engineer C2",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "budgetMode": "normal"
+          },
+          "mode": "conserve"
+        },
+        {
+          "at": "2026-12-04T09:10:00Z",
+          "gate": "lt-reviewer",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "budgetMode": "normal",
+            "dispatches": 8
+          },
+          "mode": "conserve"
+        }
+      ],
+      "decisions": [
+        "New session develops on claude/fervent-tesla-cw2hx2 (session-assigned branch) rather than claude/keen-cannon-qycq8j named in the handoff; PR #7 merged, so S05 starts from main.",
+        "T1 added real v2 fixtures test/fixtures/store/v2-{full,partial}.json (outside its owned list); accepted.",
+        "T1 settled 11 design ambiguities in S05-test-contract.md, notably namespaced schedule keys (no deletion) so A->B->A never double-fires, and PROFILE_LAST checked before PROFILE_ACTIVE.",
+        "After T1: 508 tests, 350 pass, 158 fail (140 new + 18 updated baselines), verified by orchestrator.",
+        "D2 and D3 grouped into one dispatch under conserve parallelism 1 (saves a dispatch; the higher tier applies).",
+        "Orchestrator updated 3 baselines S05 changes, with equal strictness: events.test.js EVENTS table +PROFILE_ACTIVATED; ma-playback.test.js schemaVersion 3; ma.test.js 'ma last' -> 'ma follows groups and only the six S05 keys follow ma'.",
+        "After D2+D3: 508 tests; all store and unit-level S05 tests pass; remaining failures are HTTP/hub tests awaiting D4.",
+        "D4 followed the contract on re-arm: namespaced schedule keys, no firedKeys deletion.",
+        "Orchestrator moved MA_URI_RE into src/ma/protocol.js (hub.js re-exports it) to remove the hub.js<->profiles.js import cycle D4 introduced.",
+        "After D4: 508/508 pass.",
+        "D5's default rate limits tripped two S04 validation tables (more requests than one burst). Orchestrator made test/helpers/ma-env.js bootMa default to rateLimits {search:null, queuePlay:null}, as design section 7 allows; no assertion changed, and the limits get their own tests in D7.",
+        "D5 saw a one-off A10 mapping failure (ma.test.js) under full-suite load, a candidate for the unnamed flake; handed to D7's hunt.",
+        "After D5 + helper change: 508/508 x3.",
+        "T2: 531 tests (5 carried + 15 ratelimit + 3 examples incl. the acceptance test); four deliberate src breaks each caught.",
+        "Unnamed flake identified: A10 mapping (ma.test.js) asserted the mapping right after 'connected', before the player list was re-read. Orchestrator fixed it in test code by waiting for connected AND the main row resolved; the deepEqual is unchanged.",
+        "Second timing flake seen under heavy stress: multi-unit 'stagger' (8/10 trials in tolerance, needs 9). Not weakened; carried to S06 with the CI hunt job as the monitor.",
+        "Frontend flush: the data points to the runner's JS reporting queue being cut off by process.exit, not the stdout pipe; the same loss hit units.test.js (527/531). --test-force-exit stays: 7 files never exit without it (handle leaks in the prop/profile/pack/actions files). The leak hunt is carried; the C2 # tests floor is the safety net.",
+        "After T2 + the A10 fix: 531/531 x3.",
+        "C2: CI tees TAP and fails below .github/min-tests (531); flake-hunt.yml is workflow_dispatch only. --test-force-exit kept. Orchestrator made flake-hunt.sh delete passing runs' TAP, as its header says.",
+        "At close: 531 tests, 531/531 x3 after the review fixes."
+      ],
+      "reviews": [
+        {
+          "at": "2026-12-04T09:20:00Z",
+          "verdict": "PASS",
+          "notes": "2 medium, 4 low. Orchestrator fixed medium #1 (relaysAll allowed in packs; now rejected on import and dropped with a warning on export, with tests) and low #5 (releaseRenderer uses setPassive). Medium #2 (long gate waits on the prop state route) and the other lows are carried to S06."
+        }
+      ]
     },
     {
       "id": "S06",

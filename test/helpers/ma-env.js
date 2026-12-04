@@ -19,6 +19,9 @@ export const MUTATING = Object.freeze(['SetAVTransportURI', 'Play', 'Pause', 'Se
 
 export const TOKEN = 'tok-S3CRET-s04-4f81c0d27ab9e655';
 
+/** The UDN of the i-th extra unit's simulator (bootMa's `extraUnits`, in order). Use it for the MA mock's player list. */
+export const extraSimUuid = (i) => `uuid:5a1e7e00-11fe-4000-8000-${(0xb0 + i).toString(16).padStart(12, '0')}`;
+
 export async function until(fn, ms, what) {
   const end = Date.now() + ms;
   let last;
@@ -60,7 +63,7 @@ export const unitFor = (id, name, sim) => ({ id, name, host: '127.0.0.1', port: 
  *  token:   MA token to save (the mock must be started with the same one).
  * Returns env; everything is torn down in one after-hook (server first, then sims and mock, then the data dir).
  */
-export async function bootMa(t, { mock: mockOpts = {}, ma = 'connect', output = true, sources, mapped = false, library = 0, extraUnits = [], token = '', hubOptions } = {}) {
+export async function bootMa(t, { mock: mockOpts = {}, ma = 'connect', output = true, sources, mapped = false, library = 0, extraUnits = [], token = '', hubOptions, rateLimits = { search: null, queuePlay: null } } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumitunes-s04-'));
   const musicDir = path.join(dir, 'music');
   fs.mkdirSync(path.join(musicDir, 'Album'), { recursive: true });
@@ -69,7 +72,7 @@ export async function bootMa(t, { mock: mockOpts = {}, ma = 'connect', output = 
   const extraSims = [];
   const devices = [unitFor('main', 'Main', sim)];
   for (const u of extraUnits) {
-    const s = await startSimulator({ udpPort: 0, tcpPort: 0, httpPort: 0, ssdp: false, host: '127.0.0.1', uuid: `uuid:5a1e7e00-11fe-4000-8000-${(0xb0 + extraSims.length).toString(16).padStart(12, '0')}`, name: u.name });
+    const s = await startSimulator({ udpPort: 0, tcpPort: 0, httpPort: 0, ssdp: false, host: '127.0.0.1', uuid: extraSimUuid(extraSims.length), name: u.name });
     extraSims.push(s);
     devices.push(unitFor(u.id, u.name, s));
   }
@@ -81,7 +84,9 @@ export async function bootMa(t, { mock: mockOpts = {}, ma = 'connect', output = 
   const dataDir = path.join(dir, 'data');
   fs.mkdirSync(dataDir, { recursive: true });
   fs.writeFileSync(path.join(dataDir, 'lumitunes.json'), JSON.stringify({ schemaVersion: 2, defaultDevice: 'main', devices, groups: [], ma: maCfg }));
-  const app = await createServer({ port: 0, dataDir, musicDir, hubOptions });
+  // Rate limits are off by default here: validation tables send more requests than a burst.
+  // test/ratelimit.test.js covers the limits (pass `rateLimits: {}` for the defaults).
+  const app = await createServer({ port: 0, dataDir, musicDir, hubOptions, rateLimits });
   const hub = app.hub;
   hub.store.data.publicBaseUrl = `http://127.0.0.1:${app.port}`;
 
@@ -137,6 +142,17 @@ export async function bootMa(t, { mock: mockOpts = {}, ma = 'connect', output = 
     await env.waitState((s) => s.ma.status.state === 'connected' && s.ma.mapping.find((m) => m.device === 'main')?.ok, 6000, 'MA connected and mapped');
   }
   return env;
+}
+
+/**
+ * Write a WAV of `seconds` into the environment's music folder under `title`, rescan, and wait until the library lists it.
+ * Returns the library id. Used where a track must still be playing for the whole test (a 2 s file ends on its own).
+ */
+export async function addTrack(env, title, seconds) {
+  writeWav(path.join(env.dir, 'music', 'Album', `${title}.wav`), seconds);
+  await env.ok('POST', '/api/library/rescan');
+  const found = await until(async () => (await env.ok('GET', '/api/library')).find((t) => t.title === title), 5000, `library scan of ${title}`);
+  return found.id;
 }
 
 /** Assert err is an HTTP-ish error: status (one of statuses) and, optionally, a code. */

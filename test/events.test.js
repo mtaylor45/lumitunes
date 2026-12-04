@@ -13,6 +13,7 @@ const eventsModule = await import('../src/events.js').catch((e) => ({ loadError:
 const NAMES = {
   TRACK_CHANGED: 'track-changed', CUE_FIRED: 'cue-fired', TRIGGER: 'trigger',
   DEVICE_ERROR: 'device-error', STATE_CHANGED: 'state-changed', MA_STATUS: 'ma-status',
+  PROFILE_ACTIVATED: 'profile-activated', // S05
 };
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
