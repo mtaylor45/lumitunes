@@ -877,15 +877,31 @@
     {
       "id": "S05",
       "title": "Seasonal I: props, layouts, season profiles",
-      "status": "pending",
+      "status": "in_progress",
       "hardStop": false,
-      "startedAt": null,
+      "startedAt": "2026-12-04T07:25:00Z",
       "completedAt": null,
-      "baseCommit": null,
+      "baseCommit": "751b4299937dc367f65f67406a69a85366ae682d",
       "pr": null,
-      "agentDispatches": 0,
+      "agentDispatches": [],
       "modelLog": [],
-      "usageLog": []
+      "usageLog": [
+        {
+          "at": "2026-12-04T07:25:00Z",
+          "gate": "sprint-start",
+          "signals": {
+            "rateLimit": "rate_limit_info absent; handoff reported allowed_warning seven_day until 2026-12-09T20:00Z",
+            "contextPct": 0,
+            "budgetMode": "normal",
+            "modelFallback": "none"
+          },
+          "mode": "conserve"
+        }
+      ],
+      "decisions": [
+        "New session develops on claude/fervent-tesla-cw2hx2 (session-assigned branch) rather than claude/keen-cannon-qycq8j named in the handoff; PR #7 merged, so S05 starts from main."
+      ],
+      "reviews": []
     },
     {
       "id": "S06",
