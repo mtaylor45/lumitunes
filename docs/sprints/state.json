@@ -877,10 +877,10 @@
     {
       "id": "S05",
       "title": "Seasonal I: props, layouts, season profiles",
-      "status": "in_progress",
+      "status": "done",
       "hardStop": false,
       "startedAt": "2026-12-04T07:25:00Z",
-      "completedAt": null,
+      "completedAt": "2026-12-04T09:25:00Z",
       "baseCommit": "751b4299937dc367f65f67406a69a85366ae682d",
       "pr": null,
       "agentDispatches": [
@@ -1120,9 +1120,16 @@
         "Second timing flake seen under heavy stress: multi-unit 'stagger' (8/10 trials in tolerance, needs 9). Not weakened; carried to S06 with the CI hunt job as the monitor.",
         "Frontend flush: the data points to the runner's JS reporting queue being cut off by process.exit, not the stdout pipe; the same loss hit units.test.js (527/531). --test-force-exit stays: 7 files never exit without it (handle leaks in the prop/profile/pack/actions files). The leak hunt is carried; the C2 # tests floor is the safety net.",
         "After T2 + the A10 fix: 531/531 x3.",
-        "C2: CI tees TAP and fails below .github/min-tests (531); flake-hunt.yml is workflow_dispatch only. --test-force-exit kept. Orchestrator made flake-hunt.sh delete passing runs' TAP, as its header says."
+        "C2: CI tees TAP and fails below .github/min-tests (531); flake-hunt.yml is workflow_dispatch only. --test-force-exit kept. Orchestrator made flake-hunt.sh delete passing runs' TAP, as its header says.",
+        "At close: 531 tests, 531/531 x3 after the review fixes."
       ],
-      "reviews": []
+      "reviews": [
+        {
+          "at": "2026-12-04T09:20:00Z",
+          "verdict": "PASS",
+          "notes": "2 medium, 4 low. Orchestrator fixed medium #1 (relaysAll allowed in packs; now rejected on import and dropped with a warning on export, with tests) and low #5 (releaseRenderer uses setPassive). Medium #2 (long gate waits on the prop state route) and the other lows are carried to S06."
+        }
+      ]
     },
     {
       "id": "S06",

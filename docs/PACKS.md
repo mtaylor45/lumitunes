@@ -53,7 +53,7 @@ Rules:
   (`PACK_VERSION`) because it was made by a newer Lumitunes. Unknown top-level keys are ignored.
 - A `prop` action uses `role`, never `prop`. The actions are the same as in a normal scene
   (`state` is `on`, `off`, `toggle` or `pulse`, and `ms` applies to `pulse` only).
-- A pack must **not** contain `relay` actions or any `device` field. Those are specific to your
+- A pack must **not** contain `relay` or `relaysAll` actions or any `device` field. Those are specific to your
   wiring, so a pack that has them is refused (`PACK_INVALID`). Other action types (`effect`,
   `scene`, `volume`, `play` and so on) are allowed and use the default unit.
 - Every role used by an action, a layout position or `roles[]` must match the role pattern.
@@ -83,7 +83,7 @@ GET /api/profiles/:id/export
 ```
 
 Returns the pack for a profile. A `relay` step bound to a prop becomes a `prop` step with a role.
-A relay step that is not bound to a prop is dropped, and a `device` field is removed from other
+A relay step that is not bound to a prop and every `relaysAll` step are dropped, and a `device` field is removed from other
 steps. Each of these is listed in an `exportWarnings` array in the pack. That array is ignored on
 import.
 

@@ -147,7 +147,7 @@ export function propRefs(profiles, propId) {
 const relayKey = (device, ch) => `${device}#${ch}`;
 
 /**
- * Export a profile as a pack: prop actions use roles, no ids of the user's props, no device fields, no relay actions.
+ * Export a profile as a pack: prop actions use roles, no ids of the user's props, no device fields, no relay or relaysAll actions.
  * Pure. `defaultDevice` resolves relay steps without a device.
  */
 export function exportPack(profile, { props = [], layouts = [], defaultDevice } = {}) {
@@ -189,6 +189,10 @@ export function exportPack(profile, { props = [], layouts = [], defaultDevice } 
         const p = relayProp(a);
         if (!p) { warnings.push(`${where}: dropped a relay step that is not bound to a prop`); continue; }
         out.push({ type: 'prop', role: roleOf.get(p.id), state: a.on === true ? 'on' : a.on === false ? 'off' : 'toggle' });
+        continue;
+      }
+      if (a.type === 'relaysAll') {
+        warnings.push(`${where}: dropped a relaysAll step (packs switch outputs only through prop roles)`);
         continue;
       }
       if (Object.hasOwn(a, 'device')) {
@@ -261,7 +265,7 @@ function readPack(pack) {
       if (!Array.isArray(actions)) throw invalid(`${kind}[${i}]: actions must be a list`);
       for (const a of actions) {
         if (!isObj(a)) throw invalid(`${kind}[${i}]: each action must be an object`);
-        if (a.type === 'relay') throw invalid(`${kind}[${i}]: relay actions are not allowed in a pack (use a prop role)`);
+        if (a.type === 'relay' || a.type === 'relaysAll') throw invalid(`${kind}[${i}]: ${a.type} actions are not allowed in a pack (use a prop role)`);
         if (Object.hasOwn(a, 'device')) throw invalid(`${kind}[${i}]: actions may not carry a device`);
         if (a.type === 'prop') {
           if (Object.hasOwn(a, 'prop')) throw invalid(`${kind}[${i}]: a pack prop action uses "role", not "prop"`);

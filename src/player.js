@@ -107,7 +107,7 @@ export class Player extends EventEmitter {
     this.status = 'stopped';
     this.position = 0;
     this.seenPlaying = false;
-    this.passive = true;
+    this.setPassive(true); // never a bare assignment: keeps the stopOwed invariant in one place
     this.#changed();
   }
 

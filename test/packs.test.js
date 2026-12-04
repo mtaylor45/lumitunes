@@ -50,6 +50,7 @@ const EXPORT_PROFILE = () => ({
     { type: 'relay', ch: 4, on: false, device: 'main' }, // bound to skelly-12: becomes a role action
     { type: 'relay', ch: 6, on: true, device: 'main' }, // bound to nothing: dropped with a warning
     { type: 'power', on: true, device: 'main' }, // device stripped with a warning
+    { type: 'relaysAll', on: true }, // dropped with a warning (packs carry no unit-wide relay steps)
     { type: 'effect', n: 3 },
   ] }],
   schedules: [{ id: 'dusk', name: 'Dusk', enabled: true, time: '18:30', days: [5, 6], actions: [{ type: 'scene', id: 'scare' }] }],
@@ -86,6 +87,8 @@ test('S05 exportPack: format/version/name/theme, roles from props (role, else id
   assert.ok(pack.exportWarnings.every((w) => typeof w === 'string'));
   assert.deepEqual(findDeep(pack, (k) => k === 'device'), [], 'no device field anywhere');
   assert.deepEqual(findDeep(pack, (k, v) => k === 'type' && v === 'relay'), [], 'no relay action');
+  assert.deepEqual(findDeep(pack, (k, v) => k === 'type' && v === 'relaysAll'), [], 'no relaysAll action');
+  assert.ok(pack.exportWarnings.some((w) => w.includes('relaysAll')), 'the dropped relaysAll step is warned about');
   assert.deepEqual(findDeep(pack.scenes, (k) => k === 'prop'), [], 'actions carry role, never prop');
   assert.equal(JSON.stringify(pack).includes('my-fogger-77'), false, 'a prop with a role never leaks its id');
   assert.equal('id' in pack, false, 'no profile id');
@@ -147,6 +150,8 @@ const REJECT = {
   },
   PACK_INVALID: {
     'a relay action in a scene': withScene([{ type: 'relay', ch: 1, on: true }]),
+    'a relaysAll action in a scene (S05 review: would switch every output, bypassing roles and the gate)': withScene([{ type: 'relaysAll', on: true }]),
+    'a relaysAll action in a schedule': { ...PACK(), schedules: [{ id: 'h', name: 'H', enabled: false, time: '07:00', days: [], actions: [{ type: 'relaysAll', on: false }] }] },
     'a relay action in a schedule': { ...PACK(), schedules: [{ id: 'h', name: 'H', enabled: false, time: '07:00', days: [], actions: [{ type: 'relay', ch: 2, on: false }] }] },
     'a device field on an action': withScene([{ type: 'power', on: true, device: 'main' }]),
     'a device field on a prop action': withScene([{ type: 'prop', role: 'fogger', state: 'on', device: 'main' }]),
