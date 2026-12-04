@@ -40,18 +40,8 @@ function cleanSources(raw, devices) {
   return out;
 }
 
-export const defaults = () => ({
-  defaultDevice: 'main',
-  devices: [deviceDefaults('main')],
-  groups: [],
-  publicBaseUrl: '',
-  output: { kind: 'auto', location: '' }, // auto | dlna | pcm
-  ma: maDefaults(),
-  showGpio: false,
-  stations: [
-    { id: 'somafm-groovesalad', name: 'SomaFM Groove Salad', url: 'https://ice1.somafm.com/groovesalad-128-mp3' },
-    { id: 'somafm-dronezone', name: 'SomaFM Drone Zone', url: 'https://ice1.somafm.com/dronezone-128-mp3' },
-  ],
+/** Fresh seed content (S04 seed), used by defaults() and by the v2 -> v3 migration. */
+export const seedContent = () => ({
   scenes: [
     { id: 'party', name: 'Party', icon: '🎉', actions: [{ type: 'power', on: true }, { type: 'effect', n: 6 }, { type: 'volume', value: 60 }, { type: 'play', source: 'library-shuffle' }] },
     { id: 'relax', name: 'Relax', icon: '🌙', actions: [{ type: 'power', on: true }, { type: 'effect', n: 7 }, { type: 'volume', value: 25 }] },
@@ -61,9 +51,52 @@ export const defaults = () => ({
     { id: 'wake', name: 'Gentle wake-up', enabled: false, time: '07:00', days: [1, 2, 3, 4, 5],
       actions: [{ type: 'power', on: true }, { type: 'effect', n: 1 }, { type: 'volume', value: 5 }, { type: 'play', source: 'library-shuffle' }, { type: 'volumeRamp', to: 40, minutes: 10 }] },
   ],
+  stations: [
+    { id: 'somafm-groovesalad', name: 'SomaFM Groove Salad', url: 'https://ice1.somafm.com/groovesalad-128-mp3' },
+    { id: 'somafm-dronezone', name: 'SomaFM Drone Zone', url: 'https://ice1.somafm.com/dronezone-128-mp3' },
+  ],
 });
 
-export const CURRENT_SCHEMA_VERSION = 2;
+const LIST_KEYS = ['scenes', 'schedules', 'stations'];
+const PROFILE_KEYS = ['id', 'name', 'layout', 'theme', 'playlists', ...LIST_KEYS];
+
+const activeProfileOf = (data) => data.profiles.find((p) => p.id === data.activeProfile) ?? data.profiles[0];
+
+/**
+ * Non-enumerable accessors scenes/schedules/stations on `data`, proxying to the active profile.
+ * Non-enumerable keeps them out of JSON.stringify and spreads (nothing duplicated on disk).
+ */
+export function installAccessors(data) {
+  for (const k of LIST_KEYS) {
+    Object.defineProperty(data, k, {
+      enumerable: false,
+      configurable: true,
+      get() { return activeProfileOf(data)[k]; },
+      set(v) { activeProfileOf(data)[k] = v; },
+    });
+  }
+  return data;
+}
+
+const profileDefaults = (id, name, seed) => ({
+  id, name, layout: null, theme: { accent: null }, playlists: [], scenes: seed.scenes, schedules: seed.schedules, stations: seed.stations,
+});
+
+export const defaults = () => installAccessors({
+  defaultDevice: 'main',
+  devices: [deviceDefaults('main')],
+  groups: [],
+  publicBaseUrl: '',
+  output: { kind: 'auto', location: '' }, // auto | dlna | pcm
+  ma: maDefaults(),
+  showGpio: false,
+  props: [],
+  layouts: [],
+  profiles: [profileDefaults('default', 'Default', seedContent())],
+  activeProfile: 'default',
+});
+
+export const CURRENT_SCHEMA_VERSION = 3;
 
 // MIGRATIONS[v] turns a version-v object into version v+1. Each step receives its own
 // structuredClone and returns the new object; migrate() sets schemaVersion, steps never do.
@@ -79,6 +112,26 @@ export const MIGRATIONS = [
     if (Array.isArray(effects)) unit.effects = effects;
     if (Array.isArray(relays)) unit.relays = relays;
     return { ...rest, defaultDevice: 'main', devices: [unit], groups: [] };
+  },
+  /* 2 -> 3: top-level scenes/schedules/stations move into profiles[0] 'default'; adds props, layouts,
+     activeProfile. An absent list takes the seed; a present non-list throws (the store then refuses). */
+  (d) => {
+    const { scenes, schedules, stations, ...rest } = d;
+    const seed = seedContent();
+    const take = (v, fallback, name) => {
+      if (v === undefined) return fallback;
+      if (!Array.isArray(v)) throw new Error(`"${name}" is not a list`);
+      return v;
+    };
+    return {
+      ...rest, props: [], layouts: [], activeProfile: 'default',
+      profiles: [{
+        id: 'default', name: 'Default', layout: null, theme: { accent: null }, playlists: [],
+        scenes: take(scenes, seed.scenes, 'scenes'),
+        schedules: take(schedules, seed.schedules, 'schedules'),
+        stations: take(stations, seed.stations, 'stations'),
+      }],
+    };
   },
 ];
 
@@ -123,6 +176,42 @@ function v2Problem(data) {
       const gid = isPlainObject(g) ? g.id : undefined;
       if (gid === '*') return `has groups[${i}] with the reserved id "*"`;
       if (ids.has(gid)) return `has groups[${i}] with id "${gid}", which is also a device id`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Load-time validation of the v3 additions (profiles, props, layouts). Dangling references are
+ * not load errors. Returns a problem description, or null.
+ */
+function v3Problem(data) {
+  const { profiles, activeProfile, props, layouts } = data;
+  if (profiles !== undefined) {
+    if (!Array.isArray(profiles) || profiles.length === 0) return 'has a "profiles" value that is not a non-empty list';
+    const ids = new Set();
+    for (const [i, p] of profiles.entries()) {
+      if (!isPlainObject(p)) return `has profiles[${i}] that is not an object`;
+      if (typeof p.id !== 'string' || !DEVICE_ID_RE.test(p.id)) {
+        return `has profiles[${i}] with an invalid id ${JSON.stringify(p.id)}; ids must match ${DEVICE_ID_RE}`;
+      }
+      if (ids.has(p.id)) return `has more than one profile with id "${p.id}"`;
+      ids.add(p.id);
+      for (const k of LIST_KEYS) {
+        if (Object.hasOwn(p, k) && !Array.isArray(p[k])) return `has profiles[${i}] with a "${k}" value that is not a list`;
+      }
+    }
+    if (activeProfile !== undefined && !ids.has(activeProfile)) return `has an "activeProfile" ${JSON.stringify(activeProfile)} that names no profile`;
+  }
+  for (const [name, list] of [['props', props], ['layouts', layouts]]) {
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) return `has a "${name}" value that is not a list`;
+    const ids = new Set();
+    for (const [i, x] of list.entries()) {
+      const id = isPlainObject(x) ? x.id : undefined;
+      if (typeof id !== 'string') return `has ${name}[${i}] without a string id`;
+      if (ids.has(id)) return `has more than one ${name.slice(0, -1)} with id "${id}"`;
+      ids.add(id);
     }
   }
   return null;
@@ -175,6 +264,21 @@ function withDefaults(saved) {
       return unit;
     })
     : d.devices;
+  const seed = seedContent();
+  const profiles = Array.isArray(saved.profiles) && saved.profiles.length > 0
+    ? saved.profiles.map((p) => ({
+      id: p.id,
+      name: typeof p.name === 'string' ? p.name : p.id,
+      layout: p.layout ?? null,
+      theme: { accent: null, ...(isPlainObject(p.theme) ? p.theme : {}) },
+      playlists: Array.isArray(p.playlists) ? p.playlists : [],
+      scenes: Array.isArray(p.scenes) ? p.scenes : [],
+      schedules: Array.isArray(p.schedules) ? p.schedules : [],
+      stations: Array.isArray(p.stations) ? p.stations : [],
+      ...Object.fromEntries(Object.entries(p).filter(([k]) => !PROFILE_KEYS.includes(k))),
+    }))
+    : [profileDefaults('default', 'Default', seed)];
+  const activeProfile = profiles.some((p) => p.id === saved.activeProfile) ? saved.activeProfile : profiles[0].id;
   const defaultDevice = devices.some((u) => u.id === saved.defaultDevice) ? saved.defaultDevice : devices[0].id;
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -183,6 +287,10 @@ function withDefaults(saved) {
     defaultDevice,
     devices,
     groups: Array.isArray(saved.groups) ? saved.groups : [],
+    props: Array.isArray(saved.props) ? saved.props : [],
+    layouts: Array.isArray(saved.layouts) ? saved.layouts : [],
+    profiles,
+    activeProfile,
     output: { ...d.output, ...saved.output },
     ma: { ...maDefaults(), ...saved.ma, players: Array.isArray(saved.ma?.players) ? saved.ma.players : [], sources: cleanSources(saved.ma?.sources, devices) },
     schemaVersion: CURRENT_SCHEMA_VERSION, // eslint-disable-line no-dupe-keys
@@ -252,7 +360,7 @@ export class Store {
 
     // 3b. Validate the v2 shape (device ids, group ids) before anything is written.
     if (bytes !== null) {
-      const problem = v2Problem(migrated);
+      const problem = v2Problem(migrated) ?? v3Problem(migrated);
       if (problem) {
         throw fail('STORE_CORRUPT', `${problem}.`,
           'Fix the device and group ids by hand or restore a backup (lumitunes.json.v<N>.bak).');
@@ -276,10 +384,15 @@ export class Store {
     }
 
     // 7-8.
-    this.data = withDefaults(migrated);
+    this.data = installAccessors(withDefaults(migrated));
     this.migratedFrom = from < CURRENT_SCHEMA_VERSION ? from : null;
     this.timer = null;
   }
+
+  /** The active profile object. */
+  profile() { return activeProfileOf(this.data); }
+
+  profileById(id) { return this.data.profiles.find((p) => p.id === id); }
 
   save() {
     clearTimeout(this.timer);

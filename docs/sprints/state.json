@@ -898,6 +898,11 @@
           "agent": "lt-backend-dev",
           "task": "D2+D3 (B1 store/events, B2 api-error/props/profiles)",
           "at": "2026-12-04T07:57:00Z"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "D4 (B3 hub+server)",
+          "at": "2026-12-04T08:04:00Z"
         }
       ],
       "modelLog": [
@@ -921,6 +926,13 @@
           "planned": "sonnet",
           "chosen": "sonnet",
           "reason": "D3 high -> opus; conserve -> sonnet; D2 grouped in"
+        },
+        {
+          "agent": "lt-backend-dev",
+          "task": "D4",
+          "planned": "sonnet",
+          "chosen": "sonnet",
+          "reason": "high -> opus; conserve -> sonnet"
         }
       ],
       "usageLog": [
@@ -965,6 +977,17 @@
             "budgetMode": "normal"
           },
           "mode": "conserve"
+        },
+        {
+          "at": "2026-12-04T08:04:00Z",
+          "gate": "lt-backend-dev D4",
+          "signals": {
+            "rateLimit": "allowed_warning seven_day",
+            "contextPct": 33,
+            "costUsd": 10.65,
+            "budgetMode": "normal"
+          },
+          "mode": "conserve"
         }
       ],
       "decisions": [
@@ -972,7 +995,9 @@
         "T1 added real v2 fixtures test/fixtures/store/v2-{full,partial}.json (outside its owned list); accepted.",
         "T1 settled 11 design ambiguities in S05-test-contract.md, notably namespaced schedule keys (no deletion) so A->B->A never double-fires, and PROFILE_LAST checked before PROFILE_ACTIVE.",
         "After T1: 508 tests, 350 pass, 158 fail (140 new + 18 updated baselines), verified by orchestrator.",
-        "D2 and D3 grouped into one dispatch under conserve parallelism 1 (saves a dispatch; the higher tier applies)."
+        "D2 and D3 grouped into one dispatch under conserve parallelism 1 (saves a dispatch; the higher tier applies).",
+        "Orchestrator updated 3 baselines S05 changes, with equal strictness: events.test.js EVENTS table +PROFILE_ACTIVATED; ma-playback.test.js schemaVersion 3; ma.test.js 'ma last' -> 'ma follows groups and only the six S05 keys follow ma'.",
+        "After D2+D3: 508 tests; all store and unit-level S05 tests pass; remaining failures are HTTP/hub tests awaiting D4."
       ],
       "reviews": []
     },

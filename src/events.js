@@ -8,6 +8,7 @@ export const EVENTS = Object.freeze({
   DEVICE_ERROR: 'device-error',
   STATE_CHANGED: 'state-changed',
   MA_STATUS: 'ma-status',
+  PROFILE_ACTIVATED: 'profile-activated',
 });
 
 /** @typedef {object} QueueItem  A Player queue item, as exposed in the player snapshot. */
@@ -28,3 +29,5 @@ export const EVENTS = Object.freeze({
 /** state = Hub#state(), unchanged shape. @typedef {{at:number, state:object}} StateChanged */
 
 /** Music Assistant connection state changed. The token is never in it. @typedef {{at:number, state:string, code:string|null, message:string|null}} MaStatus */
+
+/** The active profile changed. @typedef {{at:number, from:string, to:string, name:string}} ProfileActivated */
