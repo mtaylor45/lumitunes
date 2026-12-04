@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,6 +8,14 @@ import WebSocket from 'ws';
 import { createServer } from '../src/server.js';
 import * as storeModule from '../src/store.js';
 import { commands } from '../src/device/commands.js';
+
+// S05 harness fix (as in test/frontend.test.js): with --test-force-exit the runner can exit before the reporter
+// has written the last results, so a run silently reports fewer tests. Drain the pipeline after the last test.
+after(async () => {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+  await new Promise((r) => process.stdout.write('', r));
+  await new Promise((r) => setTimeout(r, 20));
+});
 
 function writeWav(file, seconds) {
   const rate = 8000, n = rate * seconds;
@@ -147,6 +155,8 @@ const V01_STATE_KEYS = [
 ];
 const S02_STATE_KEYS = [...V01_STATE_KEYS, 'devices', 'defaultDevice', 'groups'];
 const S03_STATE_KEYS = [...S02_STATE_KEYS, 'ma']; // S03 appends `ma` after `groups` (design section 4)
+// S05 (design section 3) appends the profile keys after `ma`; scenes/schedules/stations keep their place and mean the active profile.
+const S05_STATE_KEYS = [...S03_STATE_KEYS, 'activeProfile', 'profiles', 'props', 'layouts', 'theme', 'playlists'];
 const V01_DEVICE_KEYS = ['name', 'host', 'port', 'localPort', 'tcpPort'];
 
 test('/ws frames keep the v0.1 shape and broadcast after a state change', async (t) => {
@@ -167,7 +177,7 @@ test('/ws frames keep the v0.1 shape and broadcast after a state change', async 
   assert.ok(await until(() => frames.length >= 1, 3000), 'connect frame arrived');
   assert.deepEqual(Object.keys(frames[0]), ['type', 'state']);
   assert.equal(frames[0].type, 'state');
-  assert.deepEqual(Object.keys(frames[0].state), S03_STATE_KEYS);
+  assert.deepEqual(Object.keys(frames[0].state), S05_STATE_KEYS);
   assert.equal('schemaVersion' in frames[0].state, false);
 
   const before = frames.length;
@@ -179,11 +189,12 @@ test('/ws frames keep the v0.1 shape and broadcast after a state change', async 
   const bcast = frames.slice(before).find((f) => f.state?.light?.on === true);
   assert.deepEqual(Object.keys(bcast), ['type', 'state']);
   assert.equal(bcast.type, 'state');
-  assert.deepEqual(Object.keys(bcast.state), S03_STATE_KEYS);
+  assert.deepEqual(Object.keys(bcast.state), S05_STATE_KEYS);
 
   const rest = await (await fetch(`http://127.0.0.1:${app.port}/api/state`)).json();
-  assert.deepEqual(Object.keys(rest), S03_STATE_KEYS);
+  assert.deepEqual(Object.keys(rest), S05_STATE_KEYS);
   assert.deepEqual(Object.keys(rest).slice(0, V01_STATE_KEYS.length), V01_STATE_KEYS, 'v0.1 keys keep their order');
+  assert.deepEqual(Object.keys(rest).slice(0, S03_STATE_KEYS.length), S03_STATE_KEYS, 'S02/S03 keys keep their order');
 
   // `device` keeps exactly its v0.1 fields: no id, effects or relays leak in.
   assert.deepEqual(Object.keys(rest.device), V01_DEVICE_KEYS);
@@ -202,6 +213,17 @@ test('/ws frames keep the v0.1 shape and broadcast after a state change', async 
   assert.deepEqual(rest.devices[0].traffic, rest.traffic);
   assert.equal(rest.devices[0].lastError, null);
   assert.equal('schemaVersion' in rest, false);
+
+  // S05 keys on a single-unit install migrated from a v0.1 file: one default profile holding the seed.
+  assert.equal(rest.activeProfile, 'default');
+  assert.deepEqual(rest.profiles, [{ id: 'default', name: 'Default', layout: null, theme: { accent: null }, active: true, counts: { scenes: 3, schedules: 1, stations: 2, playlists: 0 } }]);
+  assert.deepEqual(rest.props, []);
+  assert.deepEqual(rest.layouts, []);
+  assert.deepEqual(rest.theme, { accent: null });
+  assert.deepEqual(rest.playlists, []);
+  assert.deepEqual(rest.scenes.map((x) => x.id), ['party', 'relax', 'all-off'], 'scenes = the active profile');
+  assert.deepEqual(rest.schedules.map((x) => x.id), ['wake']);
+  assert.deepEqual(rest.stations.map((x) => x.id), ['somafm-groovesalad', 'somafm-dronezone']);
 });
 
 test('v0.1 routes with two units act only on the default unit', async (t) => {
@@ -273,7 +295,7 @@ test('v0.1 routes with two units act only on the default unit', async (t) => {
   assert.deepEqual(main.traffic, []);
   assert.equal(main.effects[2].name, 'Effect 3');
   assert.equal(main.relays[2].name, 'Socket 3');
-  assert.deepEqual(Object.keys(after), S03_STATE_KEYS);
+  assert.deepEqual(Object.keys(after), S05_STATE_KEYS);
   assert.deepEqual(Object.keys(after.device), V01_DEVICE_KEYS);
 });
 
@@ -295,13 +317,13 @@ test('createServer rejects with StoreError for a corrupt data dir and leaves the
 });
 
 // ---------------------------------------------------------------------------------------------
-// S04: the pinned /api/state and /ws shapes. No new top-level key (S03_STATE_KEYS stays); additive fields inside
-// `player`, `devices[]`, `ma.providers` and `ma.mapping[]`.
-test('S04 /api/state and /ws frames: no new top-level key; player.source/provider, devices[].source, ma.providers, ma.mapping[].source', async (t) => {
+// S04: the pinned /api/state and /ws shapes. S04 added no top-level key (S03_STATE_KEYS); additive fields inside
+// `player`, `devices[]`, `ma.providers` and `ma.mapping[]`. S05 appends only its six profile keys (S05_STATE_KEYS).
+test('S04 /api/state and /ws frames: no new top-level key beyond S05\'s; player.source/provider, devices[].source, ma.providers, ma.mapping[].source', async (t) => {
   const { bootMa } = await import('./helpers/ma-env.js');
   const env = await bootMa(t, { ma: 'connect' });
   const rest = await (await fetch(`http://127.0.0.1:${env.app.port}/api/state`)).json();
-  assert.deepEqual(Object.keys(rest), S03_STATE_KEYS, 'S04 adds no top-level state key');
+  assert.deepEqual(Object.keys(rest), S05_STATE_KEYS, 'S04 adds no top-level state key; S05 appends its six');
   assert.deepEqual(Object.keys(rest).slice(0, V01_STATE_KEYS.length), V01_STATE_KEYS);
   const pk = Object.keys(rest.player);
   assert.deepEqual(pk.slice(0, 10), ['output', 'queue', 'index', 'status', 'position', 'duration', 'volume', 'mode', 'lastError', 'current'], 'v0.1 player keys keep their order');
@@ -323,7 +345,7 @@ test('S04 /api/state and /ws frames: no new top-level key; player.source/provide
     ws.once('error', reject);
   });
   assert.deepEqual(Object.keys(frame), ['type', 'state']);
-  assert.deepEqual(Object.keys(frame.state), S03_STATE_KEYS);
+  assert.deepEqual(Object.keys(frame.state), S05_STATE_KEYS);
   assert.equal(frame.state.player.source, 'music-assistant');
   assert.equal(frame.state.player.output.kind, 'ma');
   assert.equal(frame.state.devices[0].source, 'music-assistant');

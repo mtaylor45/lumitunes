@@ -24,3 +24,10 @@ Not matched by the `test/*.test.js` glob. Used by `test/store.test.js`.
   Do not regenerate with S02 code: the point is a real v1 file.
   Note the v1 "partial" file is complete after the v1 merge; partial v1 input to the 1 -> 2 step is covered
   by direct `MIGRATIONS[1]` unit tests in `test/store.test.js`.
+
+## Schema v2 fixtures (S05)
+
+- `v2-full.json`, `v2-partial.json`: what the S02-S04 code (schema v2) writes after loading the matching v1
+  fixture. Generated from the pre-S05 `src/store.js` (commit 352f056), not hand-written: copy `v1-full.json`
+  (or `v1-partial.json`) to `<tmpdir>/lumitunes.json`, `new Store(tmpdir).flush()`, copy the result here.
+  Top-level `scenes`/`schedules`/`stations`; the 2 -> 3 step moves them into `profiles[0]`.
