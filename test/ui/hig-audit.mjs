@@ -75,8 +75,9 @@ const MEASURE = () => {
     if (w < 43.5 || h < 43.5) small.push(`${el.tagName.toLowerCase()}${el.className ? '.' + String(el.className).trim().split(/\s+/).join('.') : ''}${el.dataset.act ? `[data-act=${el.dataset.act}]` : ''} "${(el.getAttribute('aria-label') || el.textContent || el.value || '').trim().slice(0, 30)}" ${Math.round(w)}x${Math.round(h)}`);
   }
   const overflowX = document.documentElement.scrollWidth - window.innerWidth;
+  const wide = overflowX > 1 ? [...document.querySelectorAll('#view *, .topbar *, #sheet *')].filter((el) => vis(el) && el.getBoundingClientRect().right > window.innerWidth + 1 && ![...el.children].some((c) => c.getBoundingClientRect().right > window.innerWidth + 1)).slice(0, 4).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).trim().replace(/\s+/g, '.')}`) : [];
   const blur = [...document.querySelectorAll('*')].filter((el) => { const cs = getComputedStyle(el); const f = cs.backdropFilter || cs.webkitBackdropFilter; return f && f !== 'none' && vis(el); }).map((el) => el.id || el.className);
-  return { small, overflowX, blur };
+  return { small, overflowX, wide, blur };
 };
 
 // Scroll to the bottom and check the last element of the view (or sheet) is not under the tab bar or mini player.
@@ -156,7 +157,7 @@ async function main() {
           r.errors = errors.splice(0);
           const probs = [
             ...r.small.map((s) => `target ${s}`),
-            ...(r.overflowX > 1 ? [`horizontal overflow ${r.overflowX}px`] : []),
+            ...(r.overflowX > 1 ? [`horizontal overflow ${r.overflowX}px: ${r.wide.join(', ')}`] : []),
             ...(r.covered ? [`covered: ${r.covered}`] : []),
             ...(mode === 'transparency' && r.blur.length ? [`blur with Reduce Transparency: ${r.blur.join(', ')}`] : []),
             ...(r.motion && (r.motion.running.length || Object.values(r.motion.transitions).some((d) => d !== '0s')) ? [`motion: ${JSON.stringify(r.motion)}`] : []),

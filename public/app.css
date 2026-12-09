@@ -86,7 +86,8 @@ code { font-size: var(--t-code); background: var(--surface-3); padding: 1px 5px;
 
 /* ---------- layout ---------- */
 .app { min-height: 100dvh; }
-.content { padding: 0 16px calc(var(--nav-h) + var(--safe-b) + 90px); max-width: 1100px; margin: 0 auto; }
+/* Bottom padding clears the tab bar, the mini player (--mini-h, measured in render.js) and a margin, at any text size. */
+.content { padding: 0 var(--s-4) calc(var(--nav-space) + var(--mini-h, 0px) + var(--s-4)); max-width: 1100px; margin: 0 auto; }
 .topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: calc(env(safe-area-inset-top, 0px) + 12px) 0 12px; background: linear-gradient(var(--bg) 70%, transparent); }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: var(--t-headline); flex: 1; min-width: 0; }
 .brand span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -101,11 +102,12 @@ code { font-size: var(--t-code); background: var(--surface-3); padding: 1px 5px;
 .nav a[aria-current="page"] svg { color: var(--c1); }
 
 @media (min-width: 900px) {
+  :root { --nav-space: var(--safe-b); --mini-gap: var(--s-4); }
   .nav { top: 0; right: auto; width: 220px; height: 100dvh; flex-direction: column; justify-content: flex-start; padding: 84px 12px 12px; border-top: 0; border-right: 1px solid var(--line); gap: 4px; }
   .nav a { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 12px 14px; border-radius: var(--radius-sm); font-size: var(--t-subhead); }
   .nav a[aria-current="page"] { background: var(--surface-2); }
-  .content { margin-left: 220px; padding: 0 32px 120px; }
-  .mini { left: 236px !important; bottom: 16px !important; }
+  .content { margin-inline-start: 220px; padding: 0 var(--s-7) calc(var(--nav-space) + var(--mini-h, 0px) + var(--s-7)); }
+  .mini { inset-inline-start: 236px !important; }
   .two-col { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 28px; align-items: start; }
   .two-col > .sticky { position: sticky; top: 72px; }
 }
@@ -138,7 +140,10 @@ code { font-size: var(--t-code); background: var(--surface-3); padding: 1px 5px;
 .chip.ghost { max-width: 52vw; overflow: hidden; text-overflow: ellipsis; }
 .chip.active { background: var(--text); color: var(--on-text); border-color: var(--text); }
 .chip svg { width: 16px; height: 16px; flex: none; }
-.chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: none; }
+/* Sideways-scrolling chip rows fade out at the trailing edge, so overflow is discoverable. The end padding lets the
+   last chip scroll clear of the fade. At accessibility text sizes the row wraps instead (container query below). */
+.chips { display: flex; gap: var(--s-2); overflow-x: auto; padding-block: 2px 6px; padding-inline: 2px var(--s-6); scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, var(--scrim) calc(100% - var(--s-6)), transparent); mask-image: linear-gradient(to right, var(--scrim) calc(100% - var(--s-6)), transparent); }
 .chips::-webkit-scrollbar { display: none; }
 .badge { font-size: var(--t-caption1); padding: 2px 6px; border-radius: 6px; background: var(--surface-3); color: var(--muted); font-weight: 700; letter-spacing: .04em; }
 
@@ -163,17 +168,21 @@ label.field { display: block; }
 label.field > span { display: block; font-size: var(--t-footnote); color: var(--muted); margin: 0 0 6px 2px; }
 
 /* ---------- light hero ---------- */
-.hero { position: relative; overflow: hidden; border-radius: 28px; padding: 22px; min-height: 190px; background: var(--surface); border: 1px solid var(--line); isolation: isolate; }
+/* Hero: meta chips top-leading, title and state bottom-leading, power bottom-trailing (in thumb reach). Grid, not
+   absolute positioning, so nothing overlaps when the text grows. DOM order stays title, state, power, chips. */
+.hero { position: relative; overflow: hidden; border-radius: 28px; padding: 22px; min-height: 190px; background: var(--surface); border: 1px solid var(--line); isolation: isolate;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; grid-template-areas: "meta meta" "text power"; gap: var(--s-4); }
+.hero-text { grid-area: text; align-self: end; min-width: 0; overflow-wrap: anywhere; }
 .hero .glow { position: absolute; inset: -40%; z-index: -1; opacity: .18; filter: blur(40px); background: radial-gradient(circle at 30% 40%, var(--c1), transparent 45%), radial-gradient(circle at 70% 60%, var(--c2), transparent 45%); transition: opacity .5s; }
 .hero.on .glow { opacity: .85; animation: drift 8s ease-in-out infinite alternate; }
 @keyframes drift { to { transform: rotate(25deg) scale(1.1); } }
 @media (prefers-reduced-motion: reduce) { .hero.on .glow { animation: none; } }
 .hero h1 { font-size: var(--t-title1); }
 .hero .state { font-size: var(--t-subhead); color: color-mix(in srgb, var(--text) 80%, transparent); margin-top: 4px; }
-.hero .power { position: absolute; right: 18px; top: 18px; width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: var(--glass-power); border: 1px solid var(--hairline-glass); }
+.hero .power { grid-area: power; align-self: end; justify-self: end; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--glass-power); border: 1px solid var(--hairline-glass); }
 .hero.on .power { background: var(--knob); color: var(--on-text); }
 .hero .power svg { width: 28px; height: 28px; }
-.hero .meta { position: absolute; left: 22px; bottom: 18px; right: 22px; display: flex; gap: 8px; flex-wrap: wrap; }
+.hero .meta { grid-area: meta; align-self: start; display: flex; gap: var(--s-2); flex-wrap: wrap; }
 .hero .meta .chip { background: var(--hero-chip); border-color: var(--hairline-glass); }
 
 /* ---------- effect tiles ---------- */
@@ -221,7 +230,7 @@ label.field > span { display: block; font-size: var(--t-footnote); color: var(--
 .empty { text-align: center; color: var(--muted); padding: 32px 16px; }
 
 /* mini player */
-.mini { position: fixed; z-index: 9; left: 10px; right: 10px; bottom: calc(var(--nav-h) + var(--safe-b) + 8px); display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 8px; border-radius: 18px; background: var(--glass-mini); border: 1px solid var(--line); box-shadow: var(--shadow-float); max-width: 700px; margin: 0 auto; overflow: hidden; }
+.mini { position: fixed; z-index: 9; inset-inline: 10px; bottom: calc(var(--nav-space) + var(--mini-gap, var(--s-2))); display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 8px; border-radius: 18px; background: var(--glass-mini); border: 1px solid var(--line); box-shadow: var(--shadow-float); max-width: 700px; margin: 0 auto; overflow: hidden; }
 .mini .thumb { width: 44px; height: 44px; border-radius: 10px; overflow: hidden; background: linear-gradient(140deg, var(--c1), var(--accent)); flex: none; }
 .mini .thumb img { width: 100%; height: 100%; object-fit: cover; }
 .mini .bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--c1); }
@@ -243,7 +252,8 @@ label.field > span { display: block; font-size: var(--t-footnote); color: var(--
 .days button[aria-pressed="true"] { background: var(--text); color: var(--on-text); }
 .action-row { display: grid; grid-template-columns: 1fr 1fr 44px; gap: 8px; align-items: center; }
 
-.toast { position: fixed; z-index: 30; left: 50%; bottom: calc(var(--nav-h) + var(--safe-b) + 84px); transform: translateX(-50%); background: var(--text); color: var(--on-text); padding: 10px 16px; border-radius: 12px; font-weight: 600; max-width: 90vw; box-shadow: var(--shadow-toast); }
+/* Above the tab bar, and above the mini player only while it is showing (--mini-h is 0 when it is hidden). */
+.toast { position: fixed; z-index: 30; left: 50%; bottom: calc(var(--nav-space) + var(--mini-h, 0px) + var(--s-4)); transform: translateX(-50%); background: var(--text); color: var(--on-text); padding: 10px 16px; border-radius: 12px; font-weight: 600; max-width: 90vw; box-shadow: var(--shadow-toast); }
 .toast.err { background: var(--danger); color: var(--on-text); }
 .log { font-family: var(--font-mono); font-size: var(--t-caption1); line-height: 1.5; background: var(--log-bg); border-radius: var(--radius-sm); padding: 10px; max-height: 220px; overflow: auto; }
 .log .tx { color: var(--log-tx); }
@@ -381,14 +391,22 @@ input[type="text"], input[type="url"], input[type="password"], input[type="numbe
 .effect.plate > .lbl, .effect.plate > .num { align-self: flex-start; background: var(--effect-plate); color: var(--knob); text-shadow: none; padding: 1px var(--s-2); border-radius: 8px; }
 
 /* Larger Text: when the view is narrow in rem (accessibility sizes), stack instead of squeezing. */
-#view { container: view / inline-size; }
+/* The container is .content (topbar and view), so both respond to the text size. */
+.content { container: view / inline-size; }
 @container view (max-width: 16rem) {
   .grid.auto, .grid.cols-2 { grid-template-columns: minmax(0, 1fr); }
   .action-row, .action-target.with-stagger { grid-template-columns: minmax(0, 1fr); }
   .action-row > .icon-btn { justify-self: end; }
   .action-row.ma-step > select[data-atype], .action-row.ma-step > :nth-child(2) { grid-column: 1; }
-  .chips { flex-wrap: wrap; overflow: visible; }
-  .row.between { flex-wrap: wrap; }
+  .chips { flex-wrap: wrap; overflow: visible; padding-inline-end: 2px; -webkit-mask-image: none; mask-image: none; }
+  .hero { grid-template-areas: "meta meta" "text text" ". power"; }
+  .row { flex-wrap: wrap; }
+  .topbar { flex-wrap: wrap; }
+  .brand { flex-basis: calc(100% - var(--s-6)); }
+  .chip.ghost { max-width: calc(100% - var(--s-6)); }
+  .segmented { flex-direction: column; border-radius: var(--radius); }
+  .segmented button { border-radius: var(--radius-sm); }
+  .transport { flex-wrap: wrap; justify-content: center; }
 }
 
 /* Increase Contrast: stronger hairlines and secondary text, solid bars. */

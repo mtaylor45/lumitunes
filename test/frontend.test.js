@@ -1077,3 +1077,40 @@ test('HIG colour: user-edited effect colours always get a readable label, and th
   assert.match(tile, /<span class="lbl">/);
   assert.match(L.effectTile({ n: 8, name: 'x', colors: ['#f5ded7', '#f6b59d'] }, { pressed: false }), /class="effect ink-dark"/);
 });
+
+// Phase 2: the shell.
+test('HIG layout: the power button sits bottom-trailing in the hero grid, after the title in the DOM', async () => {
+  const { core, viewMods } = await load();
+  core.setState(singleUnitState(maFixture({})));
+  const hero = viewMods['js/views/light.js'].heroCard();
+  const iText = hero.indexOf('class="hero-text"'); const iPower = hero.indexOf('class="power"'); const iMeta = hero.indexOf('class="meta"');
+  assert.ok(iText > 0 && iText < iPower && iPower < iMeta, 'DOM order: title and state, power, chips');
+  assert.match(hero, /class="power" data-act="power" aria-label="Turn light (on|off)" aria-pressed="(true|false)"/, 'power keeps its label and state');
+  const decls = cssDecls(read(CSS_FILE));
+  const power = decls.filter((d) => d.ctx.join() === '.hero .power');
+  assert.ok(!power.some((d) => d.prop === 'position'), 'power is not absolutely positioned');
+  assert.ok(power.some((d) => d.prop === 'grid-area' && d.value === 'power'));
+  assert.ok(Number(power.find((d) => d.prop === 'width').value.replace('px', '')) >= 56, 'power is at least 56px');
+  assert.ok(decls.some((d) => d.ctx.join() === '.hero' && d.prop === 'grid-template-areas' && /"meta meta" "text power"/.test(d.value)));
+});
+
+test('HIG layout: content, mini player and toast spacing come from the measured mini player height', async () => {
+  const decls = cssDecls(read(CSS_FILE));
+  const val = (sel, prop) => decls.filter((d) => innermostRule(d.ctx) === sel && d.prop === prop).map((d) => d.value);
+  assert.ok(val('.content', 'padding').every((v) => /var\(--nav-space\) \+ var\(--mini-h, 0px\)/.test(v)), 'content pads by tab bar + mini player');
+  assert.match(val('.toast', 'bottom')[0], /var\(--nav-space\) \+ var\(--mini-h, 0px\) \+ var\(--s-4\)/);
+  assert.doesNotMatch(read(CSS_FILE), /\+ 90px|\+ 84px/, 'no fixed guesses left');
+  const { renderMod } = await load();
+  assert.equal(typeof renderMod.syncMiniHeight, 'function');
+  assert.match(read(path.join(PUBLIC, 'app.js')), /resize[^\n]*syncMiniHeight\(\)/, 'remeasured on resize');
+});
+
+test('HIG layout: chip rows fade at the trailing edge and wrap at accessibility text sizes', () => {
+  const decls = cssDecls(read(CSS_FILE));
+  const chips = decls.filter((d) => d.ctx.join() === '.chips');
+  assert.ok(chips.some((d) => d.prop === 'mask-image') && chips.some((d) => d.prop === '-webkit-mask-image'));
+  const cq = decls.filter((d) => d.ctx[0]?.startsWith('@container view') && d.ctx[1] === '.chips');
+  assert.ok(cq.some((d) => d.prop === 'flex-wrap' && d.value === 'wrap'));
+  assert.ok(cq.some((d) => d.prop === 'mask-image' && d.value === 'none'));
+  assert.match(decls.find((d) => d.ctx[0]?.startsWith('@container view')).ctx[0], /max-width: \d+rem/, 'the query is in rem, so it follows the text size');
+});

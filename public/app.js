@@ -1,6 +1,6 @@
 // Lumitunes web UI — no build step, plain ES modules. Entry point: the only module that touches the DOM at load time.
 import { $, fmt, S, setState, ui, token, initToken, player, livePos, pct, route } from './js/core.js';
-import { actions, forms, render, renderView, closeSheet, openSheet, trapFocus } from './js/render.js';
+import { actions, forms, render, renderView, closeSheet, openSheet, trapFocus, syncMiniHeight } from './js/render.js';
 import './js/views/home.js';
 import './js/views/light.js';
 import { loadLibrary, handleInput as musicInput, handleChange as musicChange } from './js/views/music.js';
@@ -36,7 +36,7 @@ function showOffline(off) {
 }
 // The banner sticks just under the topbar; its offset is the measured topbar height, not a constant.
 function placeBanner() { document.documentElement.style.setProperty('--top-h', `${$('.topbar').offsetHeight}px`); }
-window.addEventListener('resize', placeBanner);
+window.addEventListener('resize', () => { placeBanner(); syncMiniHeight(); });
 
 // Views read ui.online to disable the controls that need the server. Re-render only when it changes.
 function setOnline(on) {

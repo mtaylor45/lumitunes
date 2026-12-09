@@ -10,9 +10,9 @@ export function heroCard() {
   const left = timerLeft();
   const cls = [L.pressed === true ? 'on' : '', L.mixed ? 'mixed' : ''].filter(Boolean).join(' ');
   return `<section class="hero ${cls}" aria-label="Light">
-    <div class="glow"></div>
-    <h1>${esc(T.name)}</h1>
-    <div class="state">${esc(L.line)}</div>
+    <div class="glow" aria-hidden="true"></div>
+    <div class="hero-text"><h1>${esc(T.name)}</h1>
+    <div class="state">${esc(L.line)}</div></div>
     <button class="power" data-act="power" aria-label="${L.pressed === 'mixed' ? 'Turn all lights on (some are off)' : `Turn light ${L.pressed === true ? 'off' : 'on'}`}" aria-pressed="${L.pressed}"${L.disabled ? ' disabled' : ''}>${icon('power')}</button>
     <div class="meta">
       <button class="chip" data-act="nextEffect">${icon('wand')} Next effect</button>
