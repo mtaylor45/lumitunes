@@ -16,7 +16,7 @@ function nowPlayingCard() {
   return `<div class="card row">
     <div class="list"><div class="thumb" style="width:56px;height:56px">${thumb(c?.art)}</div></div>
     <a class="grow" href="#music" style="color:inherit;text-decoration:none">
-      <div class="ellipsis" style="font-weight:700">${esc(c?.title || 'Nothing playing')}</div>
+      <div class="ellipsis strong">${esc(c?.title || 'Nothing playing')}</div>
       <div class="ellipsis muted small">${esc(c ? (c.artist || c.album || '') : (p.output ? `on ${p.output.name}` : 'No speaker found yet'))}</div>
     </a>
     <button class="icon-btn" data-act="toggle" aria-label="${p.status === 'playing' ? 'Pause' : 'Play'}">${icon(p.status === 'playing' ? 'pause' : 'play')}</button>

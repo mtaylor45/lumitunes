@@ -20,7 +20,7 @@ function viewRoutines() {
       <div class="row"><button class="btn primary" style="flex:1;min-height:36px" data-act="scene" data-id="${esc(s.id)}">Run</button><button class="icon-btn" data-act="editScene" data-id="${esc(s.id)}" aria-label="Edit ${esc(s.name)}">${icon('edit')}</button></div></div>`).join('')}</div>
     <div class="row between"><h2>Schedules</h2><button class="chip" data-act="editSchedule">${icon('plus')} New schedule</button></div>
     <div class="stack">${S.schedules.map((s) => `<div class="card row">
-      <button class="grow" style="text-align:left" data-act="editSchedule" data-id="${esc(s.id)}"><div style="font-size:26px;font-weight:800;font-variant-numeric:tabular-nums">${esc(s.time)}</div><div class="muted small">${esc(s.name)} · ${describeDays(s.days)}</div></button>
+      <button class="grow" style="text-align:left" data-act="editSchedule" data-id="${esc(s.id)}"><div class="sched-time">${esc(s.time)}</div><div class="muted small">${esc(s.name)} · ${describeDays(s.days)}</div></button>
       <button class="switch" role="switch" aria-checked="${!!s.enabled}" aria-label="Enable ${esc(s.name)}" data-act="toggleSchedule" data-id="${esc(s.id)}"></button></div>`).join('') || '<div class="empty">No schedules yet. Try a wake-up alarm that fades the music in.</div>'}</div>
     <p class="note" style="margin-top:14px">Schedules run on the Lumitunes server in its time zone (set <code>TZ</code> in Docker). The device's own timer only supports 1, 2, 4, 8 and 12 hours.</p>`;
 }

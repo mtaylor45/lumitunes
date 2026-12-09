@@ -102,7 +102,7 @@ export function renderMini() {
   m.hidden = !show;
   if (!show) return;
   m.innerHTML = `<div class="thumb">${safeArt(p.current.art) ? `<img src="${esc(safeArt(p.current.art))}" alt="">` : ''}</div>
-    <a class="grow" href="#music" style="color:inherit;text-decoration:none"><div class="ellipsis" style="font-weight:700">${esc(p.current.title)}</div><div class="ellipsis muted small">${esc(p.output?.name || '')}</div></a>
+    <a class="grow" href="#music" style="color:inherit;text-decoration:none"><div class="ellipsis strong">${esc(p.current.title)}</div><div class="ellipsis muted small">${esc(p.output?.name || '')}</div></a>
     <button class="icon-btn" data-act="toggle" aria-label="${p.status === 'playing' ? 'Pause' : 'Play'}">${icon(p.status === 'playing' ? 'pause' : 'play')}</button>
     <button class="icon-btn" data-act="next" aria-label="Next">${icon('next')}</button>
     <div class="bar" data-live="minibar" style="width:${pct(livePos(), p.duration)}%"></div>`;

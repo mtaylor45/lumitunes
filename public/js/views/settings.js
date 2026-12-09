@@ -30,7 +30,7 @@ function viewSettings() {
       <button class="switch" role="switch" aria-checked="${r.enabled}" aria-label="Show socket ${r.ch}" data-act="relayEnabled" data-ch="${r.ch}"></button></div>`).join('')}</div>
     <h2>Music</h2>
     <div class="card stack">
-      <div class="row between"><div><div style="font-weight:600">Local library</div><div class="muted small">${S.library.count} songs${S.library.scannedAt ? ` · scanned ${new Date(S.library.scannedAt).toLocaleString()}` : ''}</div></div><button class="btn" data-act="rescan">${icon('refresh')} Rescan</button></div>
+      <div class="row between"><div><div class="semibold">Local library</div><div class="muted small">${S.library.count} songs${S.library.scannedAt ? ` · scanned ${new Date(S.library.scannedAt).toLocaleString()}` : ''}</div></div><button class="btn" data-act="rescan">${icon('refresh')} Rescan</button></div>
       <label class="field"><span>Media URL the speaker uses to reach this server (leave blank to detect it automatically)</span><input type="url" data-setting="publicBaseUrl" value="${esc(S.settings.publicBaseUrl)}" placeholder="${esc(S.settings.baseUrl)}"></label>
       <button class="btn" data-act="sheet" data-sheet="output">${icon('speaker')} Speakers &amp; outputs</button>
     </div>

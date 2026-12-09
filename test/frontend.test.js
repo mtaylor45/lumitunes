@@ -360,7 +360,7 @@ test('app.js is a thin entry: no view code remains in it', () => {
 // sheet focus trap. Browser globals are stubbed; nothing here needs a DOM.
 import { pathToFileURL } from 'node:url';
 import { Hub } from '../src/hub.js';
-import { defaults } from '../src/store.js';
+import { defaults, deviceDefaults } from '../src/store.js';
 
 const TOKEN_CANARY = 'MA-TOKEN-CANARY-9f3a';
 const stubGlobal = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
@@ -962,4 +962,118 @@ test('S04 M6: roving focus for the source toggle and MA tabs', async () => {
   assert.equal(f(group, btns[1], 'End'), btns[2]);
   assert.equal(f(group, btns[1], 'x'), null);
   assert.equal(f(group, { n: 'z' }, 'ArrowRight'), null);
+});
+
+// ---------------------------------------------------------------------------------------------
+// HIG pass (docs/HIG_CHANGES.md). Phase 1: tokens and foundations.
+const CSS_FILE = path.join(PUBLIC, 'app.css');
+/** Every declaration of a stylesheet with its enclosing preludes (outermost first). Comments are blanked. */
+export function cssDecls(css) {
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
+  const out = []; const stack = []; let buf = '';
+  const push = () => { const d = buf.trim(); buf = ''; if (!d) return; const i = d.indexOf(':'); out.push({ ctx: [...stack], prop: d.slice(0, i).trim().toLowerCase(), value: d.slice(i + 1).trim() }); };
+  for (const ch of src) {
+    if (ch === '{') { stack.push(buf.trim().replace(/\s+/g, ' ')); buf = ''; } else if (ch === '}') { push(); stack.pop(); } else if (ch === ';') push(); else buf += ch;
+  }
+  return out;
+}
+const innermostRule = (ctx) => [...ctx].reverse().find((p) => !p.startsWith('@')) ?? '';
+const TYPE_PX = { '--t-large': 34, '--t-title1': 28, '--t-title2': 22, '--t-title3': 20, '--t-headline': 17, '--t-body': 17, '--t-callout': 16, '--t-subhead': 15, '--t-footnote': 13, '--t-caption1': 12, '--t-caption2': 11 };
+
+test('HIG colour: hex literals appear only in :root token definitions (and their media-query overrides)', () => {
+  const bad = cssDecls(read(CSS_FILE)).filter((d) => /#[0-9a-f]{3,8}\b/i.test(d.value) && !(innermostRule(d.ctx) === ':root' && d.prop.startsWith('--')));
+  assert.deepEqual(bad.map((d) => `${d.ctx.join(' > ')} { ${d.prop}: ${d.value} }`), []);
+});
+
+test('HIG colour: the named tokens exist, and there is an Increase Contrast block', () => {
+  const css = read(CSS_FILE);
+  const root = cssDecls(css).filter((d) => d.ctx.length === 1 && d.ctx[0] === ':root').map((d) => d.prop);
+  for (const t of ['--on-text', '--knob', '--scrim', '--glass-nav', '--glass-mini', '--on-effect', '--line-strong']) assert.ok(root.includes(t), `missing token ${t}`);
+  const hc = cssDecls(css).filter((d) => d.ctx[0] === '@media (prefers-contrast: more)');
+  assert.ok(hc.some((d) => d.prop === '--line' && d.value === 'var(--line-strong)'), 'Increase Contrast strengthens --line');
+  assert.ok(hc.some((d) => d.prop === '--muted'), 'Increase Contrast lightens --muted');
+  assert.ok(hc.some((d) => d.ctx[1] === '.nav, .mini' && d.prop === 'background' && d.value === 'var(--surface)'), 'Increase Contrast makes the bars solid');
+});
+
+test('HIG type: every font size is a text-style token, in rem, and none is below Caption 2 (11px)', () => {
+  const decls = cssDecls(read(CSS_FILE));
+  for (const [tok, px] of Object.entries(TYPE_PX)) {
+    const d = decls.find((x) => x.ctx.join() === ':root' && x.prop === tok);
+    assert.ok(d, `missing ${tok}`);
+    const rem = /^([\d.]+)rem$/.exec(d.value);
+    assert.ok(rem, `${tok} is in rem (${d.value})`);
+    assert.ok(Math.abs(Number(rem[1]) * 17 - px) < 0.05, `${tok} is ${px}px at a 17px Body (${d.value})`);
+    assert.ok(Number(rem[1]) * 17 >= 10.99, `${tok} is below Caption 2`);
+  }
+  const allowed = (d) => innermostRule(d.ctx) === ':root' || /^var\(--t-[a-z0-9]+\)$/.test(d.value) || d.value === 'inherit'
+    || (innermostRule(d.ctx) === 'html' && (d.value === '106.25%' || d.value === '-apple-system-body'));
+  const bad = decls.filter((d) => (d.prop === 'font-size' || d.prop === 'font') && !allowed(d));
+  assert.deepEqual(bad.map((d) => `${innermostRule(d.ctx)} { ${d.prop}: ${d.value} }`), []);
+  // The root follows Dynamic Type on iOS and is 17px elsewhere.
+  assert.ok(decls.some((d) => d.ctx.some((c) => c.includes('-apple-system-body')) && d.prop === 'font' && d.value === '-apple-system-body'));
+  assert.ok(decls.some((d) => d.ctx.join() === 'html' && d.prop === 'font-size' && d.value === '106.25%'));
+});
+
+test('HIG type: views carry no inline font styles', () => {
+  for (const f of jsFiles()) assert.doesNotMatch(read(f), /font-size|font-weight/, `${rel(f)} sets a font inline`);
+});
+
+test('HIG materials: blur only on the control layer, always prefixed and feature-gated, and off with Reduce Transparency', () => {
+  const decls = cssDecls(read(CSS_FILE));
+  const blurs = decls.filter((d) => /backdrop-filter$/.test(d.prop) && d.value !== 'none');
+  assert.ok(blurs.length >= 4);
+  for (const d of blurs) {
+    assert.ok(d.ctx.some((c) => c.startsWith('@supports')), `${d.ctx.join(' > ')} blurs outside @supports`);
+    assert.ok(['.nav, .mini', '.hero .power'].includes(innermostRule(d.ctx)), `blur on ${innermostRule(d.ctx)}`);
+  }
+  for (const sel of ['.nav, .mini', '.hero .power']) {
+    const props = blurs.filter((d) => innermostRule(d.ctx) === sel).map((d) => d.prop).sort();
+    assert.deepEqual(props, ['-webkit-backdrop-filter', 'backdrop-filter'], `${sel} has both prefixes`);
+  }
+  const rt = decls.filter((d) => d.ctx[0] === '@media (prefers-reduced-transparency: reduce)');
+  for (const sel of ['.nav, .mini', '.hero .power']) {
+    for (const p of ['-webkit-backdrop-filter', 'backdrop-filter']) assert.ok(rt.some((d) => d.ctx[1] === sel && d.prop === p && d.value === 'none'), `${sel} ${p} off`);
+  }
+  // Order matters: the override comes after the blur it switches off.
+  const css = read(CSS_FILE);
+  assert.ok(css.lastIndexOf('prefers-reduced-transparency') > css.lastIndexOf('backdrop-filter: blur'));
+});
+
+test('HIG colour: every default effect tile label is at least 4.5:1', async () => {
+  const { viewMods } = await load();
+  const L = viewMods['js/views/light.js'];
+  assert.equal(typeof L.effectInk, 'function', 'light.js exports effectInk');
+  const effects = deviceDefaults('main').effects;
+  assert.equal(effects.length, 10);
+  for (const e of effects) {
+    const r = L.effectInk(e.colors);
+    assert.ok(r.ratio >= 4.5, `#${e.n} ${e.colors} ${r.ink}${r.plate ? '+plate' : ''} is ${r.ratio.toFixed(2)}:1`);
+    // Recompute independently of effectInk: the ink it chose, over every point of the gradient.
+    const samples = L.gradientSamples(e.colors);
+    const ink = r.ink === 'dark' ? L.INK_DARK : L.INK_LIGHT;
+    const bgs = r.plate ? samples.map((c) => c.map((v) => v * (1 - L.PLATE_ALPHA))) : samples;
+    assert.ok(Math.min(...bgs.map((c) => L.contrast(ink, c))) >= 4.5, `#${e.n} recomputed`);
+  }
+  // Known light pairs get dark ink (the audit's 1.3:1 and 1.6:1 cases).
+  assert.equal(L.effectInk(['#f5ded7', '#f6b59d']).ink, 'dark');
+  assert.equal(L.effectInk(['#f5cf14', '#9ec927']).ink, 'dark');
+});
+
+test('HIG colour: user-edited effect colours always get a readable label, and the tile markup carries it', async () => {
+  const { core, viewMods } = await load();
+  const L = viewMods['js/views/light.js'];
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const hex = () => `#${Array.from({ length: 3 }, () => Math.floor(rnd() * 256).toString(16).padStart(2, '0')).join('')}`;
+  for (const pair of [['#000000', '#ffffff'], ['#ffffff', '#ffffff'], ['#808080', '#808080'], ['#fff', '#000'], ['bogus', '#123456'], [], ...Array.from({ length: 400 }, () => [hex(), hex()])]) {
+    const r = L.effectInk(pair);
+    assert.ok(r.ratio >= 4.5, `${pair}: ${r.ratio}`);
+  }
+  core.setState(singleUnitState(maFixture({})));
+  const st = core.S;
+  st.devices[0].effects[0].colors = ['#000000', '#ffffff'];
+  const tile = L.effectTile(st.devices[0].effects[0], { pressed: false });
+  assert.match(tile, /class="effect[^"]*\bplate\b/);
+  assert.match(tile, /<span class="lbl">/);
+  assert.match(L.effectTile({ n: 8, name: 'x', colors: ['#f5ded7', '#f6b59d'] }, { pressed: false }), /class="effect ink-dark"/);
 });

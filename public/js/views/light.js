@@ -32,12 +32,49 @@ export function socketTiles() {
     </button>`).join('')}</div>`;
 }
 
+// ------------------------------------------------------------------ effect tile ink (WCAG contrast)
+// Effect colours are user-editable, so the label ink is chosen per tile: light text, dark text, or (when no
+// single ink reaches 4.5:1 across the gradient) light text on a dark plate. Pure functions, tested in frontend.test.js.
+export const MIN_CONTRAST = 4.5;
+export const INK_LIGHT = [255, 255, 255]; // --knob
+export const INK_DARK = [17, 17, 17]; // --on-text
+export const PLATE_ALPHA = 0.6; // --effect-plate: --scrim at 60%
+export function parseHex(h) {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(h ?? '').trim());
+  if (!m) return null;
+  const x = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1];
+  return [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16));
+}
+const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+export const luminance = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+export function contrast(a, b) { const x = luminance(a); const y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+// The tile is a 140deg gradient between the two colours; the label can sit anywhere on it, so sample the whole ramp.
+export function gradientSamples(colors) {
+  const [a, b] = colors.map(parseHex);
+  if (!a || !b) return null;
+  return Array.from({ length: 11 }, (_, i) => a.map((v, k) => v + (b[k] - v) * (i / 10)));
+}
+export const worstContrast = (ink, samples) => Math.min(...samples.map((c) => contrast(ink, c)));
+/** { ink: 'light'|'dark', plate, ratio } — ratio is the worst label contrast the tile will actually show. */
+export function effectInk(colors = []) {
+  const samples = gradientSamples(colors);
+  if (!samples) return { ink: 'light', plate: true, ratio: plateContrast([255, 255, 255]) };
+  const light = worstContrast(INK_LIGHT, samples);
+  const dark = worstContrast(INK_DARK, samples);
+  const best = Math.max(light, dark);
+  if (best >= MIN_CONTRAST) return { ink: dark > light ? 'dark' : 'light', plate: false, ratio: best };
+  return { ink: 'light', plate: true, ratio: Math.min(...samples.map(plateContrast)) };
+}
+function plateContrast(c) { return contrast(INK_LIGHT, c.map((v) => v * (1 - PLATE_ALPHA))); }
+
 export function effectTile(e, L = lightSummary(targetState())) {
   const active = L.pressed === true && L.effect === e.n;
   const editable = ui.editEffects && targetState().kind === 'unit';
-  return `<button class="effect ${active ? 'active' : ''}" style="--e1:${esc(e.colors[0])};--e2:${esc(e.colors[1])}" data-act="${editable ? 'editEffect' : 'effect'}" data-n="${e.n}" aria-pressed="${active}">
+  const ink = effectInk(e.colors);
+  const cls = ['effect', active ? 'active' : '', ink.ink === 'dark' ? 'ink-dark' : '', ink.plate ? 'plate' : ''].filter(Boolean).join(' ');
+  return `<button class="${cls}" style="--e1:${esc(e.colors[0])};--e2:${esc(e.colors[1])}" data-act="${editable ? 'editEffect' : 'effect'}" data-n="${e.n}" aria-pressed="${active}">
     <span class="num">#${e.n}</span>${editable ? `<span class="fav icon-btn">${icon('edit')}</span>` : ''}
-    <span>${esc(e.name)}</span></button>`;
+    <span class="lbl">${esc(e.name)}</span></button>`;
 }
 
 function viewLight() {
