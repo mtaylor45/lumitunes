@@ -258,7 +258,7 @@ function memberRow(m, i, sh) {
   const last = sh.draft.members.length - 1;
   const err = sh.errors?.[`delay-${i}`];
   return `<div class="member" role="group" aria-label="${esc(name)}">
-    <div class="row"><span class="grow ellipsis" style="font-weight:600">${esc(name)}</span>${u ? '' : '<span class="badge lg">Removed</span>'}
+    <div class="row"><span class="grow ellipsis semibold">${esc(name)}</span>${u ? '' : '<span class="badge lg">Removed</span>'}
       <button class="icon-btn up" data-act="grpUp" data-i="${i}" data-id="up-${i}" aria-label="Move ${esc(name)} up" ${i === 0 ? 'disabled' : ''}>${icon('chev')}</button>
       <button class="icon-btn" data-act="grpDown" data-i="${i}" data-id="down-${i}" aria-label="Move ${esc(name)} down" ${i === last ? 'disabled' : ''}>${icon('chev')}</button>
       <button class="icon-btn" data-act="grpRemove" data-i="${i}" data-id="rm-${i}" aria-label="Remove ${esc(name)} from group">${icon('x')}</button>

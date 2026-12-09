@@ -360,7 +360,7 @@ test('app.js is a thin entry: no view code remains in it', () => {
 // sheet focus trap. Browser globals are stubbed; nothing here needs a DOM.
 import { pathToFileURL } from 'node:url';
 import { Hub } from '../src/hub.js';
-import { defaults } from '../src/store.js';
+import { defaults, deviceDefaults } from '../src/store.js';
 
 const TOKEN_CANARY = 'MA-TOKEN-CANARY-9f3a';
 const stubGlobal = (name, value) => Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
@@ -663,7 +663,7 @@ test('S04 MA mode: Search / Library / Queue tabs, local tabs hidden, static spea
   const q = renderMod.viewHtml('music');
   assert.equal(count(q, /data-act="playIndex"/g), 2);
   assert.equal(count(q, /data-act="dequeue"/g), 2);
-  assert.match(q, /<li class="current">[\s\S]*Two/);
+  assert.match(q, /<li class="current" aria-current="true">[\s\S]*?class="np-mark"[\s\S]*?Now playing: <\/span><\/span>Two/); // current row: aria-current plus a visible glyph, not colour alone
   // library tab
   core.ui.maTab = 'library'; core.ui.maLib = { items: [{ uri: 'spotify://playlist/1', mediaType: 'playlist', name: 'Mix', provider: 'spotify' }] };
   const l = renderMod.viewHtml('music');
@@ -962,4 +962,368 @@ test('S04 M6: roving focus for the source toggle and MA tabs', async () => {
   assert.equal(f(group, btns[1], 'End'), btns[2]);
   assert.equal(f(group, btns[1], 'x'), null);
   assert.equal(f(group, { n: 'z' }, 'ArrowRight'), null);
+});
+
+// ---------------------------------------------------------------------------------------------
+// HIG pass (docs/HIG_CHANGES.md). Phase 1: tokens and foundations.
+const CSS_FILE = path.join(PUBLIC, 'app.css');
+/** Every declaration of a stylesheet with its enclosing preludes (outermost first). Comments are blanked. */
+export function cssDecls(css) {
+  const src = css.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
+  const out = []; const stack = []; let buf = '';
+  const push = () => { const d = buf.trim(); buf = ''; if (!d) return; const i = d.indexOf(':'); out.push({ ctx: [...stack], prop: d.slice(0, i).trim().toLowerCase(), value: d.slice(i + 1).trim() }); };
+  for (const ch of src) {
+    if (ch === '{') { stack.push(buf.trim().replace(/\s+/g, ' ')); buf = ''; } else if (ch === '}') { push(); stack.pop(); } else if (ch === ';') push(); else buf += ch;
+  }
+  return out;
+}
+const innermostRule = (ctx) => [...ctx].reverse().find((p) => !p.startsWith('@')) ?? '';
+const TYPE_PX = { '--t-large': 34, '--t-title1': 28, '--t-title2': 22, '--t-title3': 20, '--t-headline': 17, '--t-body': 17, '--t-callout': 16, '--t-subhead': 15, '--t-footnote': 13, '--t-caption1': 12, '--t-caption2': 11 };
+
+test('HIG colour: hex literals appear only in :root token definitions (and their media-query overrides)', () => {
+  const bad = cssDecls(read(CSS_FILE)).filter((d) => /#[0-9a-f]{3,8}\b/i.test(d.value) && !(innermostRule(d.ctx) === ':root' && d.prop.startsWith('--')));
+  assert.deepEqual(bad.map((d) => `${d.ctx.join(' > ')} { ${d.prop}: ${d.value} }`), []);
+});
+
+test('HIG colour: the named tokens exist, and there is an Increase Contrast block', () => {
+  const css = read(CSS_FILE);
+  const root = cssDecls(css).filter((d) => d.ctx.length === 1 && d.ctx[0] === ':root').map((d) => d.prop);
+  for (const t of ['--on-text', '--knob', '--scrim', '--glass-nav', '--glass-mini', '--on-effect', '--line-strong']) assert.ok(root.includes(t), `missing token ${t}`);
+  const hc = cssDecls(css).filter((d) => d.ctx[0] === '@media (prefers-contrast: more)');
+  assert.ok(hc.some((d) => d.prop === '--line' && d.value === 'var(--line-strong)'), 'Increase Contrast strengthens --line');
+  assert.ok(hc.some((d) => d.prop === '--muted'), 'Increase Contrast lightens --muted');
+  assert.ok(hc.some((d) => d.ctx[1] === '.nav, .mini' && d.prop === 'background' && d.value === 'var(--surface)'), 'Increase Contrast makes the bars solid');
+});
+
+test('HIG type: every font size is a text-style token, in rem, and none is below Caption 2 (11px)', () => {
+  const decls = cssDecls(read(CSS_FILE));
+  for (const [tok, px] of Object.entries(TYPE_PX)) {
+    const d = decls.find((x) => x.ctx.join() === ':root' && x.prop === tok);
+    assert.ok(d, `missing ${tok}`);
+    const rem = /^([\d.]+)rem$/.exec(d.value);
+    assert.ok(rem, `${tok} is in rem (${d.value})`);
+    assert.ok(Math.abs(Number(rem[1]) * 17 - px) < 0.05, `${tok} is ${px}px at a 17px Body (${d.value})`);
+    assert.ok(Number(rem[1]) * 17 >= 10.99, `${tok} is below Caption 2`);
+  }
+  const allowed = (d) => innermostRule(d.ctx) === ':root' || /^var\(--t-[a-z0-9]+\)$/.test(d.value) || d.value === 'inherit'
+    || (innermostRule(d.ctx) === 'html' && (d.value === '106.25%' || d.value === '-apple-system-body'));
+  const bad = decls.filter((d) => (d.prop === 'font-size' || d.prop === 'font') && !allowed(d));
+  assert.deepEqual(bad.map((d) => `${innermostRule(d.ctx)} { ${d.prop}: ${d.value} }`), []);
+  // The root follows Dynamic Type on iOS and is 17px elsewhere.
+  assert.ok(decls.some((d) => d.ctx.some((c) => c.includes('-apple-system-body')) && d.prop === 'font' && d.value === '-apple-system-body'));
+  assert.ok(decls.some((d) => d.ctx.join() === 'html' && d.prop === 'font-size' && d.value === '106.25%'));
+});
+
+test('HIG type: views carry no inline font styles', () => {
+  for (const f of jsFiles()) assert.doesNotMatch(read(f), /font-size|font-weight/, `${rel(f)} sets a font inline`);
+});
+
+test('HIG materials: blur only on the control layer, always prefixed and feature-gated, and off with Reduce Transparency', () => {
+  const decls = cssDecls(read(CSS_FILE));
+  const blurs = decls.filter((d) => /backdrop-filter$/.test(d.prop) && d.value !== 'none');
+  assert.ok(blurs.length >= 4);
+  for (const d of blurs) {
+    assert.ok(d.ctx.some((c) => c.startsWith('@supports')), `${d.ctx.join(' > ')} blurs outside @supports`);
+    assert.ok(['.nav, .mini', '.hero .power'].includes(innermostRule(d.ctx)), `blur on ${innermostRule(d.ctx)}`);
+  }
+  for (const sel of ['.nav, .mini', '.hero .power']) {
+    const props = blurs.filter((d) => innermostRule(d.ctx) === sel).map((d) => d.prop).sort();
+    assert.deepEqual(props, ['-webkit-backdrop-filter', 'backdrop-filter'], `${sel} has both prefixes`);
+  }
+  const rt = decls.filter((d) => d.ctx[0] === '@media (prefers-reduced-transparency: reduce)');
+  for (const sel of ['.nav, .mini', '.hero .power']) {
+    for (const p of ['-webkit-backdrop-filter', 'backdrop-filter']) assert.ok(rt.some((d) => d.ctx[1] === sel && d.prop === p && d.value === 'none'), `${sel} ${p} off`);
+  }
+  // Order matters: the override comes after the blur it switches off.
+  const css = read(CSS_FILE);
+  assert.ok(css.lastIndexOf('prefers-reduced-transparency') > css.lastIndexOf('backdrop-filter: blur'));
+});
+
+test('HIG colour: every default effect tile label is at least 4.5:1', async () => {
+  const { viewMods } = await load();
+  const L = viewMods['js/views/light.js'];
+  assert.equal(typeof L.effectInk, 'function', 'light.js exports effectInk');
+  const effects = deviceDefaults('main').effects;
+  assert.equal(effects.length, 10);
+  for (const e of effects) {
+    const r = L.effectInk(e.colors);
+    assert.ok(r.ratio >= 4.5, `#${e.n} ${e.colors} ${r.ink}${r.plate ? '+plate' : ''} is ${r.ratio.toFixed(2)}:1`);
+    // Recompute independently of effectInk: the ink it chose, over every point of the gradient.
+    const samples = L.gradientSamples(e.colors);
+    const ink = r.ink === 'dark' ? L.INK_DARK : L.INK_LIGHT;
+    const bgs = r.plate ? samples.map((c) => c.map((v) => v * (1 - L.PLATE_ALPHA))) : samples;
+    assert.ok(Math.min(...bgs.map((c) => L.contrast(ink, c))) >= 4.5, `#${e.n} recomputed`);
+  }
+  // Known light pairs get dark ink (the audit's 1.3:1 and 1.6:1 cases).
+  assert.equal(L.effectInk(['#f5ded7', '#f6b59d']).ink, 'dark');
+  assert.equal(L.effectInk(['#f5cf14', '#9ec927']).ink, 'dark');
+});
+
+test('HIG colour: user-edited effect colours always get a readable label, and the tile markup carries it', async () => {
+  const { core, viewMods } = await load();
+  const L = viewMods['js/views/light.js'];
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const hex = () => `#${Array.from({ length: 3 }, () => Math.floor(rnd() * 256).toString(16).padStart(2, '0')).join('')}`;
+  for (const pair of [['#000000', '#ffffff'], ['#ffffff', '#ffffff'], ['#808080', '#808080'], ['#fff', '#000'], ['bogus', '#123456'], [], ...Array.from({ length: 400 }, () => [hex(), hex()])]) {
+    const r = L.effectInk(pair);
+    assert.ok(r.ratio >= 4.5, `${pair}: ${r.ratio}`);
+  }
+  core.setState(singleUnitState(maFixture({})));
+  const st = core.S;
+  st.devices[0].effects[0].colors = ['#000000', '#ffffff'];
+  const tile = L.effectTile(st.devices[0].effects[0], { pressed: false });
+  assert.match(tile, /class="effect[^"]*\bplate\b/);
+  assert.match(tile, /<span class="lbl">/);
+  assert.match(L.effectTile({ n: 8, name: 'x', colors: ['#f5ded7', '#f6b59d'] }, { pressed: false }), /class="effect ink-dark"/);
+});
+
+// Phase 2: the shell.
+test('HIG layout: the power button sits bottom-trailing in the hero grid, after the title in the DOM', async () => {
+  const { core, viewMods } = await load();
+  core.setState(singleUnitState(maFixture({})));
+  const hero = viewMods['js/views/light.js'].heroCard();
+  const iText = hero.indexOf('class="hero-text"'); const iPower = hero.indexOf('class="power"'); const iMeta = hero.indexOf('class="meta"');
+  assert.ok(iText > 0 && iText < iPower && iPower < iMeta, 'DOM order: title and state, power, chips');
+  assert.match(hero, /class="power" data-act="power" aria-label="Turn light (on|off)" aria-pressed="(true|false)"/, 'power keeps its label and state');
+  const decls = cssDecls(read(CSS_FILE));
+  const power = decls.filter((d) => d.ctx.join() === '.hero .power');
+  assert.ok(!power.some((d) => d.prop === 'position'), 'power is not absolutely positioned');
+  assert.ok(power.some((d) => d.prop === 'grid-area' && d.value === 'power'));
+  assert.ok(Number(power.find((d) => d.prop === 'width').value.replace('px', '')) >= 56, 'power is at least 56px');
+  assert.ok(decls.some((d) => d.ctx.join() === '.hero' && d.prop === 'grid-template-areas' && /"meta meta" "text power"/.test(d.value)));
+});
+
+test('HIG layout: content, mini player and toast spacing come from the measured mini player height', async () => {
+  const decls = cssDecls(read(CSS_FILE));
+  const val = (sel, prop) => decls.filter((d) => innermostRule(d.ctx) === sel && d.prop === prop).map((d) => d.value);
+  assert.ok(val('.content', 'padding').every((v) => /var\(--nav-space\) \+ var\(--mini-h, 0px\)/.test(v)), 'content pads by tab bar + mini player');
+  assert.match(val('.toast', 'bottom')[0], /var\(--nav-space\) \+ var\(--mini-h, 0px\) \+ var\(--s-4\)/);
+  assert.doesNotMatch(read(CSS_FILE), /\+ 90px|\+ 84px/, 'no fixed guesses left');
+  const { renderMod } = await load();
+  assert.equal(typeof renderMod.syncMiniHeight, 'function');
+  assert.match(read(path.join(PUBLIC, 'app.js')), /resize[^\n]*syncMiniHeight\(\)/, 'remeasured on resize');
+});
+
+test('HIG layout: chip rows fade at the trailing edge and wrap at accessibility text sizes', () => {
+  const decls = cssDecls(read(CSS_FILE));
+  const chips = decls.filter((d) => d.ctx.join() === '.chips');
+  assert.ok(chips.some((d) => d.prop === 'mask-image') && chips.some((d) => d.prop === '-webkit-mask-image'));
+  const cq = decls.filter((d) => d.ctx[0]?.startsWith('@container') && d.ctx[1] === '.chips');
+  assert.ok(cq.some((d) => d.prop === 'flex-wrap' && d.value === 'wrap'));
+  assert.ok(cq.some((d) => d.prop === 'mask-image' && d.value === 'none'));
+  assert.match(decls.find((d) => d.ctx[0]?.startsWith('@container')).ctx[0], /max-width: \d+rem/, 'the query is in rem, so it follows the text size');
+  assert.ok(decls.some((d) => d.ctx.join() === '.content, .sheet' && d.prop === 'container-type' && d.value === 'inline-size'), 'the page and the sheet are both containers');
+  assert.ok(decls.some((d) => d.ctx[0]?.startsWith('@container') && d.ctx[1] === '.action-row, .action-target.with-stagger'), 'editor step rows stack');
+});
+
+// Phase 3: accessibility.
+/** Every <button> and <a> in an HTML string that has neither visible/sr text nor aria-label(ledby). */
+export function unnamedControls(html) {
+  const out = [];
+  for (const m of html.matchAll(/<(button|a)\b([^>]*)>([\s\S]*?)<\/\1>/g)) {
+    const attrs = m[2];
+    if (/\baria-label="[^"]*\S[^"]*"/.test(attrs) || /\baria-labelledby="[^"]+"/.test(attrs)) continue;
+    const text = m[3].replace(/<svg\b[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').replace(/&nbsp;|&#160;/g, ' ').trim();
+    if (!text) out.push(m[0].slice(0, 160));
+  }
+  return out;
+}
+/** A two-unit state with a group, so the multi-unit markup (switcher, device steps, group sheet) renders. */
+function multiUnitState() {
+  const st = singleUnitState(maFixture({}));
+  const roof = JSON.parse(JSON.stringify(st.devices[0]));
+  Object.assign(roof, { id: 'roof', name: 'Roof' });
+  st.devices.push(roof);
+  st.groups = [{ id: 'yard', name: 'Yard', members: [{ device: st.devices[0].id, offsetMs: 0 }, { device: 'roof', offsetMs: 150 }] }];
+  return st;
+}
+
+test('HIG a11y: every button and link in every view and sheet has an accessible name', async () => {
+  const { core, renderMod } = await load();
+  assert.equal(typeof renderMod.sheetHtml, 'function', 'render.js exports the sheetHtml(sheet) test hook');
+  const problems = [];
+  const check = (where, html) => { assert.equal(typeof html, 'string', where); for (const c of unnamedControls(html)) problems.push(`${where}: ${c}`); };
+  const fixtures = {
+    single: () => singleUnitState(maFixture({})),
+    multi: multiUnitState,
+    maMode: () => s04State(),
+    maLocal: () => s04State({ source: 'lumitunes' }),
+    maOff: () => singleUnitState({ enabled: false }),
+  };
+  for (const [name, make] of Object.entries(fixtures)) {
+    const st = make();
+    st.player.queue = [{ id: 'q1', title: 'One', artist: 'A' }, { id: 'q2', title: 'Two', artist: 'B' }];
+    st.player.index = 1; st.player.current = st.player.queue[1];
+    st.devices[0].effects[0].favorite = true;
+    core.setState(st); resetMaUi(core.ui); core.ui.target = null;
+    for (const route of [...ROUTES, 'devices']) {
+      for (const tab of route === 'music' ? ['library', 'sources', 'radio', 'queue'] : [null]) {
+        for (const maTab of route === 'music' ? ['search', 'library', 'queue'] : [null]) {
+          if (tab) core.ui.tab = tab;
+          if (maTab) core.ui.maTab = maTab;
+          globalThis.location.hash = `#${route}`;
+          check(`${name}/${route}${tab ? `/${tab}` : ''}${maTab ? `/${maTab}` : ''}`, renderMod.viewHtml(route));
+        }
+      }
+    }
+    core.ui.editEffects = true; check(`${name}/light (editing effects)`, renderMod.viewHtml('light')); core.ui.editEffects = false;
+    const S = core.S; const u = S.devices[0];
+    const scene = S.scenes[0]; const sched = { id: 's1', name: 'Evening', enabled: true, time: '17:30', days: [1, 2], actions: [{ type: 'power', on: true }] };
+    const allSteps = ['power', 'effect', 'relay', 'relaysAll', 'play', 'stop', 'volume', 'volumeRamp', 'sleep', 'scene', 'wait', 'maPlay', 'maTransport', 'maVolume'].map((type) => ({ type, device: name === 'multi' ? '*' : undefined }));
+    const sheets = [
+      { type: 'timer' }, { type: 'output' }, { type: 'effect', n: 1 },
+      { type: 'editor', kind: 'scenes', draft: { ...JSON.parse(JSON.stringify(scene)), days: [] } },
+      { type: 'editor', kind: 'scenes', draft: { name: '', icon: 'sparkle', actions: allSteps, days: [] } },
+      { type: 'editor', kind: 'schedules', draft: sched },
+      { type: 'editor', kind: 'schedules', draft: { ...sched, id: undefined, name: '' } },
+      { type: 'maitem', item: { uri: 'spotify://playlist/1', mediaType: 'playlist', name: 'Mix', provider: 'spotify' } },
+      { type: 'switcher' },
+      { type: 'addDevice', draft: { name: '', host: '', port: '48899', localPort: '0', tcpPort: '48898' }, errors: {}, formError: null, busy: false, more: true, added: null },
+      { type: 'editDevice', id: u.id, draft: { name: u.name, host: u.host, port: String(u.port), localPort: String(u.localPort), tcpPort: String(u.tcpPort) }, errors: {}, formError: null, busy: false, more: true, confirm: true },
+      { type: 'group', draft: { id: null, name: '', members: [], gap: '150', effect: 1, addPick: '' }, saved: null, savedName: '', errors: {}, formError: null, busy: false, confirm: false, chasing: false },
+    ];
+    if (S.groups.length) {
+      const g = S.groups[0];
+      const draft = { id: g.id, name: g.name, members: g.members.map((m) => ({ device: m.device, offsetMs: String(m.offsetMs) })), gap: '150', effect: 1, addPick: '' };
+      sheets.push({ type: 'group', draft, saved: JSON.stringify({ name: g.name, members: draft.members.map((m) => [m.device, m.offsetMs]) }), savedName: g.name, errors: {}, formError: null, busy: false, confirm: true, chasing: false });
+    }
+    for (const sh of sheets) check(`${name}/sheet ${sh.type}${sh.kind ? ` ${sh.kind}` : ''}${sh.draft?.id ? ' (existing)' : ''}`, renderMod.sheetHtml(sh));
+  }
+  assert.deepEqual(problems, []);
+  // The audit's confirmed gap: the editor's delete button is named after what it deletes.
+  core.setState(singleUnitState(maFixture({})));
+  const ed = renderMod.sheetHtml({ type: 'editor', kind: 'scenes', draft: { id: 'party', name: 'Party', actions: [], days: [] } });
+  assert.match(ed, /data-act="deleteEditor" aria-label="Delete Party"/);
+  // The checker itself catches an icon-only control.
+  assert.equal(unnamedControls(`<button data-act="x"><svg aria-hidden="true"><path/></svg></button><a href="#">${'<span class="sr">ok</span>'}</a>`).length, 1);
+});
+
+test('HIG a11y: controls meet 44x44, with small visuals growing their hit area instead', () => {
+  const decls = cssDecls(read(CSS_FILE));
+  const get = (sel, prop, ctx0) => decls.filter((d) => innermostRule(d.ctx) === sel && d.prop === prop && (ctx0 === undefined ? d.ctx.length === 1 : d.ctx[0] === ctx0)).map((d) => d.value);
+  assert.deepEqual(get(':root', '--target'), ['44px']);
+  const is44 = (v) => v === 'var(--target)' || /^(4[4-9]|[5-9]\d)px$/.test(v);
+  for (const [sel, prop] of [['.chip', 'min-height'], ['.segmented button', 'min-height'], ['.days button', 'min-width'], ['.days button', 'min-height'], ['input[type="range"]', 'height'], ['.btn', 'min-height'], ['.icon-btn', 'width'], ['.icon-btn', 'height'], ['.np-link', 'min-height']]) {
+    const v = get(sel, prop);
+    assert.ok(v.length && v.every(is44), `${sel} ${prop}: ${v}`);
+  }
+  assert.ok(decls.some((d) => d.ctx.join() === '.days' && d.prop === 'flex-wrap' && d.value === 'wrap'), 'day buttons wrap rather than shrink');
+  // The 32px switch grows to 44 with an overlay: 32 + 6 + 6.
+  assert.deepEqual(get('.switch::before', 'inset'), ['-6px 0']);
+  assert.deepEqual(get('input[type="range"]::-webkit-slider-thumb', 'width'), ['28px']);
+  for (const f of jsFiles()) assert.doesNotMatch(read(f), /min-height:\s*3\dpx/, `${rel(f)} shrinks a target inline`);
+});
+
+test('HIG a11y: error toasts persist until dismissed, confirmations stay at least 5 s', async () => {
+  const { core } = await load();
+  assert.equal(typeof core.toastPolicy, 'function');
+  assert.deepEqual(core.toastPolicy(true), { role: 'alert', timeout: null, dismissible: true });
+  const info = core.toastPolicy(false);
+  assert.equal(info.role, 'status'); assert.equal(info.dismissible, false);
+  assert.ok(info.timeout >= 5000, `confirmations last ${info.timeout} ms`);
+  const html = read(path.join(PUBLIC, 'index.html'));
+  assert.match(html, /<div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toastMsg"><\/span><button type="button" class="icon-btn toast-x" id="toastClose" aria-label="Dismiss" hidden>/);
+  const app = read(path.join(PUBLIC, 'app.js'));
+  assert.match(app, /const errBefore = errorToastId\(\);[^\n]*\n\s*try \{ await fn\(el\.dataset, el\); clearErrorToast\(errBefore\); \}/, 'a successful action clears the earlier error');
+  const src = read(path.join(PUBLIC, 'js', 'core.js'));
+  for (const ev of ['pointerenter', 'focusin', 'pointerleave', 'focusout']) assert.match(src, new RegExp(`addEventListener\\('${ev}'`), `toast timer reacts to ${ev}`);
+});
+
+test('HIG a11y: Reduce Motion covers taps, switches and the hero glow', () => {
+  const rm = cssDecls(read(CSS_FILE)).filter((d) => d.ctx[0] === '@media (prefers-reduced-motion: reduce)');
+  const has = (sel, prop, value) => rm.some((d) => d.ctx[1] === sel && d.prop === prop && d.value === value);
+  assert.ok(has('.effect:active', 'transform', 'none'));
+  assert.ok(has('.effect, .switch, .switch::after, .hero .glow', 'transition', 'none'));
+  assert.ok(has('.hero.on .glow', 'animation', 'none'));
+  assert.ok(has('.sheet', 'animation', 'none'));
+});
+
+test('HIG a11y: status never relies on colour alone, and the sheet is modal', () => {
+  const html = read(path.join(PUBLIC, 'index.html'));
+  assert.match(html, /<span class="conn" id="conn" role="img" aria-label="Connecting"/);
+  const app = read(path.join(PUBLIC, 'app.js'));
+  assert.match(app, /setAttribute\('aria-label', on \? 'Connected' : 'Reconnecting'\)/);
+  const decls = cssDecls(read(CSS_FILE));
+  assert.ok(decls.some((d) => d.ctx.join() === '.conn' && d.prop === 'background' && d.value === 'transparent'), 'offline is a hollow ring');
+  const render = read(path.join(PUBLIC, 'js', 'render.js'));
+  assert.match(render, /app\.inert = !!s/, 'the page behind an open sheet is inert');
+  assert.match(render, /if \(back\?\.isConnected\) back\.focus/, 'closing returns focus to the opener');
+});
+
+// Phase 4: icons.
+const EMOJI_RE = /\p{Extended_Pictographic}|⏻/u;
+test('HIG icons: scene glyphs exist, and old emoji icons (seeds, packs, examples) map to them', async () => {
+  const icons = await importPub('js/icons.js');
+  assert.ok(icons.SCENE_ICONS.length >= 10 && icons.SCENE_ICONS.length <= 15, `${icons.SCENE_ICONS.length} scene icons`);
+  for (const [n, label] of icons.SCENE_ICONS) {
+    assert.ok(icons.I[n], `icons.js has a ${n} glyph`);
+    assert.ok(label && !EMOJI_RE.test(label), `${n} has a text name`);
+    assert.equal(icons.sceneIcon(n), n, 'a glyph name stays as it is');
+  }
+  for (const n of ['sparkle', 'tree', 'star', 'snowflake', 'moon', 'sun', 'party', 'music', 'bell', 'gift', 'heart', 'home']) assert.ok(icons.SCENE_ICONS.some(([x]) => x === n), `required glyph ${n}`);
+  // Every emoji that ships in seeds and example packs, and the old editor default.
+  const shipped = new Set([...defaults().scenes.map((s) => s.icon), '✨']);
+  for (const f of walk(path.resolve(PUBLIC, '..', 'examples')).filter((x) => x.endsWith('.json'))) for (const m of read(f).matchAll(/"icon":\s*"([^"]*)"/g)) shipped.add(m[1]);
+  for (const e of shipped) assert.ok(e === '✨' || icons.sceneIcon(e) !== 'sparkle', `shipped icon ${e} maps to a specific glyph (got ${icons.sceneIcon(e)})`);
+  assert.equal(icons.sceneIcon('🎉'), 'party');
+  assert.equal(icons.sceneIcon('🌙'), 'moon');
+  assert.equal(icons.sceneIcon('⏻'), 'power');
+  assert.equal(icons.sceneIcon('❄️'), 'snowflake', 'variation selectors are ignored');
+  assert.equal(icons.sceneIcon('🎄'), 'tree');
+  assert.equal(icons.sceneIcon('💀'), 'ghost');
+  for (const junk of ['🦄', '', '   ', null, undefined, 42, {}, '<img src=x onerror=alert(1)>', 'constructor', '__proto__']) assert.equal(icons.sceneIcon(junk), 'sparkle', `${String(junk)} falls back`);
+});
+
+test('HIG icons: no emoji as interface icons; scenes render glyphs and the editor has an icon picker', async () => {
+  const { core, renderMod } = await load();
+  const st = singleUnitState(maFixture({}));
+  st.scenes = [...st.scenes, { id: 'old', name: 'Old', icon: '🦄', actions: [] }, { id: 'new', name: 'New', icon: 'tree', actions: [] }];
+  core.setState(st);
+  for (const route of ['home', 'routines']) {
+    const html = renderMod.viewHtml(route);
+    assert.doesNotMatch(html, EMOJI_RE, `${route} renders an emoji`);
+    assert.ok(count(html, /<svg[^>]*aria-hidden="true"/g) >= st.scenes.length, `${route}: decorative glyphs are hidden`);
+  }
+  const sheet = (draft) => renderMod.sheetHtml({ type: 'editor', kind: 'scenes', draft: { actions: [], days: [], ...draft } });
+  const ed = sheet({ id: 'party', name: 'Party', icon: '🎉' });
+  assert.doesNotMatch(ed, EMOJI_RE);
+  assert.match(ed, /role="radiogroup" aria-labelledby="iconPickLabel" data-rove/);
+  assert.equal(count(ed, /role="radio"/g), 15);
+  assert.equal(count(ed, /aria-checked="true"/g), 1);
+  assert.match(ed, /aria-checked="true" tabindex="0" aria-label="Party" data-act="pickIcon" data-icon="party"/, 'the old emoji shows as its glyph');
+  assert.equal(count(ed, /tabindex="0"/g), 1, 'one tab stop in the group');
+  assert.doesNotMatch(sheet({ name: 'x' }), /aria-checked="true"[^>]*data-icon="(?!sparkle)/, 'no icon means sparkle');
+  assert.doesNotMatch(renderMod.sheetHtml({ type: 'editor', kind: 'schedules', draft: { name: 'x', time: '07:00', days: [], actions: [] } }), /radiogroup/, 'schedules have no icon');
+  for (const f of ['js/views/home.js', 'js/views/routines.js']) assert.doesNotMatch(read(path.join(PUBLIC, f)), EMOJI_RE, `${f} has an emoji literal`);
+});
+
+test('HIG icons: picking an icon updates the draft with a glyph name, and openEditor migrates the emoji', async () => {
+  const { core, renderMod } = await load();
+  core.setState(singleUnitState(maFixture({})));
+  const src = read(path.join(PUBLIC, 'js', 'views', 'routines.js'));
+  assert.match(src, /if \(kind === 'scenes'\) draft\.icon = sceneIcon\(draft\.icon\);/);
+  assert.equal(typeof renderMod.actions.pickIcon, 'function');
+  // pickIcon re-renders the sheet, which needs a DOM; check the draft change with renderSheet's DOM calls stubbed out.
+  const el = { innerHTML: '', hidden: false, querySelector: () => null, setAttribute() {}, removeAttribute() {}, contains: () => false };
+  const prevDoc = globalThis.document; const prevCss = globalThis.CSS;
+  stubGlobal('document', { querySelector: (s) => (s === '.app' ? {} : el), activeElement: null });
+  stubGlobal('CSS', { escape: (x) => x });
+  try {
+    core.ui.sheet = { type: 'editor', kind: 'scenes', draft: { name: 'x', icon: 'sparkle', actions: [], days: [] } };
+    renderMod.actions.pickIcon({ icon: 'gift' });
+    assert.equal(core.ui.sheet.draft.icon, 'gift');
+    renderMod.actions.pickIcon({ icon: '<b>' });
+    assert.equal(core.ui.sheet.draft.icon, 'sparkle', 'only known glyphs are stored');
+  } finally { core.ui.sheet = null; stubGlobal('document', prevDoc); stubGlobal('CSS', prevCss); }
+});
+
+test('HIG icons: an opaque 180px apple-touch-icon, and opaque 192/512 icons', () => {
+  const html = read(path.join(PUBLIC, 'index.html'));
+  assert.match(html, /<link rel="apple-touch-icon" sizes="180x180" href="\/icons\/apple-touch-icon.png">/);
+  const png = (f) => { const b = fs.readFileSync(path.join(PUBLIC, 'icons', f)); return { w: b.readUInt32BE(16), h: b.readUInt32BE(20), colorType: b[25] }; };
+  assert.deepEqual(png('apple-touch-icon.png'), { w: 180, h: 180, colorType: 2 }, 'RGB, no alpha channel');
+  assert.equal(png('icon-192.png').colorType, 2);
+  assert.equal(png('icon-512.png').colorType, 2);
+  assert.match(read(path.join(PUBLIC, 'manifest.webmanifest')), /"purpose": "maskable"/, 'the maskable icon stays');
 });

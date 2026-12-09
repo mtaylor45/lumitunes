@@ -1,6 +1,6 @@
 // Routines view: scenes, schedules and the step editor sheet.
 import { esc, S, ui, api, post, toast, maEnabled } from '../core.js';
-import { icon } from '../icons.js';
+import { icon, sceneIcon, SCENE_ICONS, DEFAULT_SCENE_ICON } from '../icons.js';
 import { registerView, registerSheet, registerActions, renderSheet, openSheet, closeSheet } from '../render.js';
 import { multi, unitById, groupById } from '../target.js';
 
@@ -15,12 +15,12 @@ function describeDays(days) {
 
 function viewRoutines() {
   return `<div class="row between"><h2>Scenes</h2><button class="chip" data-act="editScene">${icon('plus')} New scene</button></div>
-    <div class="grid auto">${S.scenes.map((s) => `<div class="tile"><span class="ico">${esc(s.icon || '✨')}</span>
+    <div class="grid auto">${S.scenes.map((s) => `<div class="tile"><span class="ico">${icon(sceneIcon(s.icon))}</span>
       <div class="label">${esc(s.name)}</div><div class="sub">${s.actions.length} step${s.actions.length === 1 ? '' : 's'}</div>
-      <div class="row"><button class="btn primary" style="flex:1;min-height:36px" data-act="scene" data-id="${esc(s.id)}">Run</button><button class="icon-btn" data-act="editScene" data-id="${esc(s.id)}" aria-label="Edit ${esc(s.name)}">${icon('edit')}</button></div></div>`).join('')}</div>
+      <div class="row"><button class="btn primary grow" data-act="scene" data-id="${esc(s.id)}">Run</button><button class="icon-btn" data-act="editScene" data-id="${esc(s.id)}" aria-label="Edit ${esc(s.name)}">${icon('edit')}</button></div></div>`).join('')}</div>
     <div class="row between"><h2>Schedules</h2><button class="chip" data-act="editSchedule">${icon('plus')} New schedule</button></div>
     <div class="stack">${S.schedules.map((s) => `<div class="card row">
-      <button class="grow" style="text-align:left" data-act="editSchedule" data-id="${esc(s.id)}"><div style="font-size:26px;font-weight:800;font-variant-numeric:tabular-nums">${esc(s.time)}</div><div class="muted small">${esc(s.name)} · ${describeDays(s.days)}</div></button>
+      <button class="grow" style="text-align:left" data-act="editSchedule" data-id="${esc(s.id)}"><div class="sched-time">${esc(s.time)}</div><div class="muted small">${esc(s.name)} · ${describeDays(s.days)}</div></button>
       <button class="switch" role="switch" aria-checked="${!!s.enabled}" aria-label="Enable ${esc(s.name)}" data-act="toggleSchedule" data-id="${esc(s.id)}"></button></div>`).join('') || '<div class="empty">No schedules yet. Try a wake-up alarm that fades the music in.</div>'}</div>
     <p class="note" style="margin-top:14px">Schedules run on the Lumitunes server in its time zone (set <code>TZ</code> in Docker). The device's own timer only supports 1, 2, 4, 8 and 12 hours.</p>`;
 }
@@ -90,19 +90,26 @@ function stepTarget(a, i) {
   </div>`;
 }
 
+// The scene icon picker: a radio group of glyphs, arrow keys move the choice (data-rove), one tab stop.
+function iconPicker(cur) {
+  return `<div><p class="muted small field-label" id="iconPickLabel">Icon</p>
+    <div class="icon-pick" role="radiogroup" aria-labelledby="iconPickLabel" data-rove>${SCENE_ICONS.map(([n, label]) => `<button type="button" role="radio" aria-checked="${n === cur}" tabindex="${n === cur ? 0 : -1}" aria-label="${label}" data-act="pickIcon" data-icon="${n}" data-id="icon-${n}">${icon(n)}</button>`).join('')}</div></div>`;
+}
+
 function sheetEditor() {
   const e = ui.sheet.draft;
   const isSched = ui.sheet.kind === 'schedules';
   return `<h3>${e.id ? 'Edit' : 'New'} ${isSched ? 'schedule' : 'scene'}</h3>
     <div class="stack">
-      <div class="row">${isSched ? '' : `<input type="text" data-d="icon" value="${esc(e.icon || '')}" style="width:64px;text-align:center" aria-label="Icon (emoji)">`}<input type="text" data-d="name" value="${esc(e.name || '')}" placeholder="Name" aria-label="Name"></div>
+      <input type="text" data-d="name" value="${esc(e.name || '')}" placeholder="Name" aria-label="Name">
+      ${isSched ? '' : iconPicker(sceneIcon(e.icon))}
       ${isSched ? `<input type="time" data-d="time" value="${esc(e.time || '07:00')}" aria-label="Time">
         <div class="days" role="group" aria-label="Days">${DAYS.map((l, d) => `<button type="button" aria-pressed="${(e.days || []).includes(d)}" aria-label="${DAY_NAMES[d]}" data-act="day" data-day="${d}">${l}</button>`).join('')}</div>
         <p class="muted small" style="margin:0">${describeDays(e.days)}</p>` : ''}
       <h2 style="margin-top:8px">Steps</h2>
       ${e.actions.map((a, i) => `<div class="action-row${MA_STEPS.includes(a.type) ? ' ma-step' : ''}"><select data-atype="${i}" aria-label="Step ${i + 1}">${typeChoices(a).map(([k, l]) => `<option value="${k}" ${a.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>${actionParams(a, i)}<button class="icon-btn" data-act="delAction" data-i="${i}" aria-label="Remove step">${icon('x')}</button></div>${stepTarget(a, i)}`).join('')}
       <button class="btn" data-act="addAction">${icon('plus')} Add step</button>
-      <div class="row"><button class="btn primary grow" data-act="saveEditor">Save</button>${e.id ? `<button class="btn danger" data-act="deleteEditor">${icon('trash')}</button>` : ''}</div>
+      <div class="row"><button class="btn primary grow" data-act="saveEditor">Save</button>${e.id ? `<button class="btn danger" data-act="deleteEditor" aria-label="Delete ${esc(e.name || (isSched ? 'schedule' : 'scene'))}">${icon('trash')}</button>` : ''}</div>
     </div>`;
 }
 
@@ -110,8 +117,9 @@ function openEditor(kind, id) {
   const src = id ? S[kind].find((x) => x.id === id) : null;
   const draft = src ? JSON.parse(JSON.stringify(src)) : (kind === 'schedules'
     ? { name: '', enabled: true, time: '07:00', days: [1, 2, 3, 4, 5], actions: [{ type: 'power', on: true }] }
-    : { name: '', icon: '✨', actions: [{ type: 'power', on: true }, { type: 'effect', n: 1 }] });
+    : { name: '', icon: DEFAULT_SCENE_ICON, actions: [{ type: 'power', on: true }, { type: 'effect', n: 1 }] });
   draft.days ??= [];
+  if (kind === 'scenes') draft.icon = sceneIcon(draft.icon); // an old emoji becomes its glyph, and is saved as one
   openSheet({ type: 'editor', kind, draft });
 }
 
@@ -160,6 +168,7 @@ registerActions({
   editSchedule: (d) => openEditor('schedules', d.id),
   toggleSchedule: (d) => { const s = S.schedules.find((x) => x.id === d.id); return api('PUT', `/api/schedules/${encodeURIComponent(d.id)}`, { enabled: !s.enabled }); },
   day: (d) => { const e = ui.sheet.draft; const n = Number(d.day); e.days = e.days.includes(n) ? e.days.filter((x) => x !== n) : [...e.days, n].sort(); renderSheet(); },
+  pickIcon: (d) => { ui.sheet.draft.icon = sceneIcon(d.icon); ui.sheet.focusId = `icon-${ui.sheet.draft.icon}`; renderSheet(); },
   addAction: () => { ui.sheet.draft.actions.push({ type: 'power', on: true }); renderSheet(); },
   delAction: (d) => { ui.sheet.draft.actions.splice(Number(d.i), 1); renderSheet(); },
   saveEditor: async () => {

@@ -1,0 +1,1314 @@
+{
+ "axe": "axe-core 4.14.1",
+ "results": [
+  {
+   "viewport": "390x844",
+   "mode": "default",
+   "state": "home",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "default",
+   "state": "light",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "motion": {
+    "running": [],
+    "transitions": {
+     "effect": "0s",
+     "switch": "0s",
+     "knob": "0s",
+     "glow": "0s"
+    }
+   },
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "default",
+   "state": "music-local",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "default",
+   "state": "music-queue",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "default",
+   "state": "music-ma",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "default",
+   "state": "routines",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "default",
+   "state": "editor-scene",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "default",
+   "state": "editor-schedule",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "default",
+   "state": "settings",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "default",
+   "state": "switcher",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "contrast",
+   "state": "home",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "contrast",
+   "state": "light",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "contrast",
+   "state": "music-local",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "contrast",
+   "state": "music-queue",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "contrast",
+   "state": "music-ma",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "contrast",
+   "state": "routines",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "contrast",
+   "state": "editor-scene",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "contrast",
+   "state": "editor-schedule",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "contrast",
+   "state": "settings",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "contrast",
+   "state": "switcher",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "transparency",
+   "state": "home",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "transparency",
+   "state": "light",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "transparency",
+   "state": "music-local",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "transparency",
+   "state": "music-queue",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "transparency",
+   "state": "music-ma",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "transparency",
+   "state": "routines",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "transparency",
+   "state": "editor-scene",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "transparency",
+   "state": "editor-schedule",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "transparency",
+   "state": "settings",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "transparency",
+   "state": "switcher",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "large",
+   "state": "home",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "large",
+   "state": "light",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "large",
+   "state": "music-local",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "large",
+   "state": "music-queue",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "large",
+   "state": "music-ma",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "large",
+   "state": "routines",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "large",
+   "state": "editor-scene",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "large",
+   "state": "editor-schedule",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "large",
+   "state": "settings",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "large",
+   "state": "switcher",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "forced",
+   "state": "home",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "forced",
+   "state": "light",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "forced",
+   "state": "music-local",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "forced",
+   "state": "music-queue",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "forced",
+   "state": "music-ma",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "forced",
+   "state": "routines",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "forced",
+   "state": "editor-scene",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "forced",
+   "state": "editor-schedule",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "forced",
+   "state": "settings",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "390x844",
+   "mode": "forced",
+   "state": "switcher",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "default",
+   "state": "home",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "default",
+   "state": "light",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "motion": {
+    "running": [],
+    "transitions": {
+     "effect": "0s",
+     "switch": "0s",
+     "knob": "0s",
+     "glow": "0s"
+    }
+   },
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "default",
+   "state": "music-local",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "default",
+   "state": "music-queue",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "default",
+   "state": "music-ma",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "default",
+   "state": "routines",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "default",
+   "state": "editor-scene",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "default",
+   "state": "editor-schedule",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "default",
+   "state": "settings",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "default",
+   "state": "switcher",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "contrast",
+   "state": "home",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "contrast",
+   "state": "light",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "contrast",
+   "state": "music-local",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "contrast",
+   "state": "music-queue",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "contrast",
+   "state": "music-ma",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "contrast",
+   "state": "routines",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "contrast",
+   "state": "editor-scene",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "contrast",
+   "state": "editor-schedule",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "contrast",
+   "state": "settings",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "contrast",
+   "state": "switcher",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [
+    "nav",
+    "power",
+    "mini"
+   ],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "transparency",
+   "state": "home",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "transparency",
+   "state": "light",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "transparency",
+   "state": "music-local",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "transparency",
+   "state": "music-queue",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "transparency",
+   "state": "music-ma",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "transparency",
+   "state": "routines",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "transparency",
+   "state": "editor-scene",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "transparency",
+   "state": "editor-schedule",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "transparency",
+   "state": "settings",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  },
+  {
+   "viewport": "1024x1366",
+   "mode": "transparency",
+   "state": "switcher",
+   "small": [],
+   "overflowX": 0,
+   "wide": [],
+   "blur": [],
+   "spill": [],
+   "covered": null,
+   "axe": [],
+   "errors": [],
+   "problems": []
+  }
+ ],
+ "toast": []
+}

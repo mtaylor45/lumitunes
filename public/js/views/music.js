@@ -1,5 +1,5 @@
 // Music view: now playing, library, sources, radio, queue, output sheet.
-import { $, esc, fmt, S, ui, api, post, toast, route, player, livePos, pct, modeIcon, modeNext, modeLabel, thumb, safeArt, maActive } from '../core.js';
+import { $, esc, fmt, S, ui, api, post, toast, route, player, livePos, pct, modeIcon, modeNext, modeLabel, thumb, safeArt, maActive, nowPlayingMark } from '../core.js';
 import { icon } from '../icons.js';
 import { sourceToggle, maTabsHtml, maDown, maBlocker, providerName as provName, handleInput as maInput } from './ma-music.js';
 import { registerView, registerSheet, registerActions, registerForm, actions, renderView, closeSheet } from '../render.js';
@@ -55,7 +55,7 @@ function tabSources() {
     return `<ul class="list" style="margin-top:12px">${S.servers.map((s) => `<li><div class="thumb">${icon('folder')}</div><button class="main" data-act="browse" data-server="${esc(s.id)}" data-object="0" data-title="${esc(s.name)}"><div class="t">${esc(s.name)}</div><div class="s">DLNA media server</div></button></li>`).join('')}</ul>
       ${S.servers.length ? '' : `<div class="empty">No DLNA media servers found on your network.<br><button class="btn" style="margin-top:12px" data-act="discover">${icon('refresh')} Search again</button></div>`}`;
   }
-  return `<div class="row" style="margin:12px 0"><button class="icon-btn" data-act="browseUp" aria-label="Back">${icon('back')}</button><div class="grow ellipsis" style="font-weight:700">${esc(b.path.map((p) => p.title).join(' / '))}</div>
+  return `<div class="row" style="margin:12px 0"><button class="icon-btn" data-act="browseUp" aria-label="Back">${icon('back')}</button><div class="grow ellipsis strong">${esc(b.path.map((p) => p.title).join(' / '))}</div>
     ${b.items.length ? `<button class="chip" data-act="playFolder">${icon('play')} Play all</button>` : ''}</div>
     ${b.loading ? '<div class="empty">Loading…</div>' : `<ul class="list">
       ${b.containers.map((c) => `<li><div class="thumb">${icon('folder')}</div><button class="main" data-act="browse" data-server="${esc(b.server)}" data-object="${esc(c.id)}" data-title="${esc(c.title)}"><div class="t">${esc(c.title)}</div><div class="s">${c.childCount ?? ''}</div></button></li>`).join('')}
@@ -75,8 +75,8 @@ function tabRadio() {
 function tabQueue() {
   const p = player();
   if (!p.queue.length) return '<div class="empty">The queue is empty.</div>';
-  return `<ul class="list" style="margin-top:12px">${p.queue.map((t, i) => `<li class="${i === p.index ? 'current' : ''}"><div class="thumb">${thumb(t.art)}</div>
-    <button class="main" data-act="playIndex" data-i="${i}"><div class="t ellipsis">${esc(t.title)}</div><div class="s ellipsis">${esc(t.artist || '')}</div></button>
+  return `<ul class="list" style="margin-top:12px">${p.queue.map((t, i) => `<li class="${i === p.index ? 'current' : ''}"${i === p.index ? ' aria-current="true"' : ''}><div class="thumb">${thumb(t.art)}</div>
+    <button class="main" data-act="playIndex" data-i="${i}"><div class="t ellipsis">${i === p.index ? nowPlayingMark() : ''}${esc(t.title)}</div><div class="s ellipsis">${esc(t.artist || '')}</div></button>
     <button class="icon-btn" data-act="dequeue" data-i="${i}" aria-label="Remove">${icon('x')}</button></li>`).join('')}</ul>`;
 }
 
@@ -95,7 +95,7 @@ function sheetOutput() {
       <button class="btn block" data-act="maSource" data-source="lumitunes">Use Lumitunes instead</button>`;
   }
   return `<h3>Play on</h3>
-    ${S.outputs.map((o) => `<button class="option ${p.output?.id === o.id ? 'selected' : ''}" data-act="selectOutput" data-id="${esc(o.id)}">${icon(o.kind === 'pcm' ? 'radio' : 'speaker')}<span class="grow"><div style="font-weight:600">${esc(o.name)}</div><div class="muted small">${o.kind === 'pcm' ? 'Raw audio stream to the LiteTunes (TCP 48898)' : esc([o.manufacturer, o.model].filter(Boolean).join(' ') || 'DLNA renderer')}</div></span></button>`).join('')}
+    ${S.outputs.map((o) => `<button class="option ${p.output?.id === o.id ? 'selected' : ''}" data-act="selectOutput" data-id="${esc(o.id)}">${icon(o.kind === 'pcm' ? 'radio' : 'speaker')}<span class="grow"><div class="semibold">${esc(o.name)}</div><div class="muted small">${o.kind === 'pcm' ? 'Raw audio stream to the LiteTunes (TCP 48898)' : esc([o.manufacturer, o.model].filter(Boolean).join(' ') || 'DLNA renderer')}</div></span></button>`).join('')}
     <button class="btn block" style="margin:10px 0" data-act="discover" ${S.discovering ? 'disabled' : ''}>${icon('refresh')} ${S.discovering ? 'Searching…' : 'Search again'}</button>
     <form class="row" data-form="manual"><input type="url" name="location" placeholder="http://10.10.10.254:49152/description.xml" aria-label="Renderer description URL"><button class="btn" type="submit">Add</button></form>`;
 }

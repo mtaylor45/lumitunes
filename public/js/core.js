@@ -2,15 +2,55 @@
 import { icon } from './icons.js';
 export const $ = (sel, el = document) => el.querySelector(sel);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let toastT;
+// ------------------------------------------------------------------ toast
+// Confirmations stay at least 5 s; errors stay until dismissed (44px close button) or until the next action that
+// succeeds. The timer pauses while the toast has hover or focus. Info is a polite status, an error is an alert.
+export const TOAST_MS = 5000;
+export const toastPolicy = (err) => (err
+  ? { role: 'alert', timeout: null, dismissible: true }
+  : { role: 'status', timeout: TOAST_MS, dismissible: false });
+let toastT = null;
+let toastLeft = 0; // ms left on the timer while it is paused
+let toastAt = 0;
+let toastPaused = false;
+let toastSeq = 0;
+let toastErr = 0; // sequence number of the error toast on screen, 0 when none
+let toastBound = false;
+function armToast(ms) {
+  clearTimeout(toastT); toastT = null; toastLeft = ms ?? 0; toastAt = Date.now();
+  if (ms && !toastPaused) toastT = setTimeout(hideToast, ms);
+}
+function bindToast(t) {
+  if (toastBound) return;
+  toastBound = true;
+  const pause = () => { if (toastPaused) return; toastPaused = true; if (toastT) { clearTimeout(toastT); toastT = null; toastLeft = Math.max(0, toastLeft - (Date.now() - toastAt)); } };
+  const resume = () => { if (!toastPaused || t.matches(':hover') || t.contains(document.activeElement)) return; toastPaused = false; if (toastLeft) armToast(Math.max(toastLeft, 1500)); };
+  t.addEventListener('pointerenter', pause); t.addEventListener('focusin', pause);
+  t.addEventListener('pointerleave', resume); t.addEventListener('focusout', () => setTimeout(resume, 0));
+  $('#toastClose')?.addEventListener('click', hideToast);
+}
 export function toast(msg, err = false) {
   const t = $('#toast');
-  t.textContent = msg;
+  bindToast(t);
+  const pol = toastPolicy(err);
   t.className = `toast${err ? ' err' : ''}`;
-  t.setAttribute('role', err ? 'alert' : 'status');
+  t.setAttribute('role', pol.role);
+  t.setAttribute('aria-live', err ? 'assertive' : 'polite');
+  ($('#toastMsg') ?? t).textContent = msg;
+  const x = $('#toastClose'); if (x) x.hidden = !pol.dismissible;
   t.hidden = false;
-  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 3200);
+  toastSeq += 1; toastErr = err ? toastSeq : 0;
+  armToast(pol.timeout);
 }
+export function hideToast() {
+  clearTimeout(toastT); toastT = null; toastErr = 0; toastPaused = false;
+  const t = $('#toast');
+  if (t.contains(document.activeElement)) document.querySelector('#view')?.focus({ preventScroll: true });
+  t.hidden = true;
+}
+/** The error toast on screen (0 for none). app.js reads it before an action, and clears that same one if the action succeeds. */
+export const errorToastId = () => toastErr;
+export function clearErrorToast(id) { if (id && id === toastErr) hideToast(); }
 
 export const fmt = (sec) => { sec = Math.max(0, Math.floor(sec || 0)); const m = Math.floor(sec / 60); const s = sec % 60; return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`; };
 
@@ -92,6 +132,8 @@ export function safeArt(u) {
   if (/^https?:\/\/[^\s]+$/i.test(v)) { try { return new URL(v).protocol.startsWith('http') ? v : ''; } catch { return ''; } }
   return /^\/(?![\/\\])[^\s]*$/.test(v) ? v : '';
 }
+// The current queue row says so in text and with a glyph, not only in colour.
+export const nowPlayingMark = () => `<span class="np-mark">${icon('play')}<span class="sr">Now playing: </span></span>`;
 export const thumb = (art) => (safeArt(art) ? `<img src="${esc(safeArt(art))}" alt="" loading="lazy">` : icon('music'));
 // Music Assistant helpers: the block is absent or disabled on installs that don't use it, and then nothing MA-related renders.
 export const maEnabled = () => !!S?.ma?.enabled;

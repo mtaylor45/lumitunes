@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Apple HIG pass for the web app (see `docs/HIG_CHANGES.md`).
+  - Text follows the iOS text-size setting.
+  - Colours, sizes and spacing come from design tokens, with Increase Contrast and Reduce
+    Transparency support.
+  - Every control is at least 44×44 and has an accessible name.
+  - Effect tile labels are readable on every colour.
+  - The power button sits within thumb reach.
+  - Error messages stay until they are dismissed.
+  - Scenes use a set of glyph icons instead of emoji, and older scenes map automatically.
+  - There is an opaque 180px home-screen icon.
+
 ### Added
 
 - Schema versioning and ordered migrations for the data file. A backup

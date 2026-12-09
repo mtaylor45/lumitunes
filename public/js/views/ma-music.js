@@ -2,7 +2,7 @@
 // State comes only from S (GET /api/state and /ws): S.ma, S.player. UI-only state (query, last reply) lives in ui.ma*.
 // Every string that came from Music Assistant (names, artists, albums, providers, art URLs, ids) is escaped with esc()
 // when it is rendered, and art goes into an <img src> only through safeArt() (http(s) or a same-origin path).
-import { $, esc, S, ui, api, post, request, toast, thumb, maEnabled, maRow, maActive } from '../core.js';
+import { $, esc, S, ui, api, post, request, toast, thumb, maEnabled, maRow, maActive, nowPlayingMark } from '../core.js';
 import { icon } from '../icons.js';
 import { registerSheet, registerActions, renderView, openSheet, closeSheet } from '../render.js';
 
@@ -136,8 +136,8 @@ function libraryBody() {
 function queueBody() {
   const p = S.player;
   if (!p.queue.length) return '<div class="empty">The queue is empty.</div>';
-  return `<ul class="list" style="margin-top:12px">${p.queue.map((t, i) => `<li class="${i === p.index ? 'current' : ''}"><div class="thumb">${thumb(t.art)}</div>
-    <button class="main" data-act="playIndex" data-i="${i}"><div class="t ellipsis">${esc(t.title)}</div><div class="s ellipsis">${esc(t.artist || '')}</div></button>
+  return `<ul class="list" style="margin-top:12px">${p.queue.map((t, i) => `<li class="${i === p.index ? 'current' : ''}"${i === p.index ? ' aria-current="true"' : ''}><div class="thumb">${thumb(t.art)}</div>
+    <button class="main" data-act="playIndex" data-i="${i}"><div class="t ellipsis">${i === p.index ? nowPlayingMark() : ''}${esc(t.title)}</div><div class="s ellipsis">${esc(t.artist || '')}</div></button>
     ${t.provider ? `<span class="badge prov-badge">${esc(providerName(t.provider))}</span>` : ''}
     <button class="icon-btn" data-act="dequeue" data-i="${i}" aria-label="Remove">${icon('x')}</button></li>`).join('')}</ul>`;
 }

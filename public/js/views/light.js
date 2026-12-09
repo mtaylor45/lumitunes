@@ -10,9 +10,9 @@ export function heroCard() {
   const left = timerLeft();
   const cls = [L.pressed === true ? 'on' : '', L.mixed ? 'mixed' : ''].filter(Boolean).join(' ');
   return `<section class="hero ${cls}" aria-label="Light">
-    <div class="glow"></div>
-    <h1>${esc(T.name)}</h1>
-    <div class="state">${esc(L.line)}</div>
+    <div class="glow" aria-hidden="true"></div>
+    <div class="hero-text"><h1>${esc(T.name)}</h1>
+    <div class="state">${esc(L.line)}</div></div>
     <button class="power" data-act="power" aria-label="${L.pressed === 'mixed' ? 'Turn all lights on (some are off)' : `Turn light ${L.pressed === true ? 'off' : 'on'}`}" aria-pressed="${L.pressed}"${L.disabled ? ' disabled' : ''}>${icon('power')}</button>
     <div class="meta">
       <button class="chip" data-act="nextEffect">${icon('wand')} Next effect</button>
@@ -32,12 +32,49 @@ export function socketTiles() {
     </button>`).join('')}</div>`;
 }
 
+// ------------------------------------------------------------------ effect tile ink (WCAG contrast)
+// Effect colours are user-editable, so the label ink is chosen per tile: light text, dark text, or (when no
+// single ink reaches 4.5:1 across the gradient) light text on a dark plate. Pure functions, tested in frontend.test.js.
+export const MIN_CONTRAST = 4.5;
+export const INK_LIGHT = [255, 255, 255]; // --knob
+export const INK_DARK = [17, 17, 17]; // --on-text
+export const PLATE_ALPHA = 0.6; // --effect-plate: --scrim at 60%
+export function parseHex(h) {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(h ?? '').trim());
+  if (!m) return null;
+  const x = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1];
+  return [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16));
+}
+const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+export const luminance = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+export function contrast(a, b) { const x = luminance(a); const y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+// The tile is a 140deg gradient between the two colours; the label can sit anywhere on it, so sample the whole ramp.
+export function gradientSamples(colors) {
+  const [a, b] = colors.map(parseHex);
+  if (!a || !b) return null;
+  return Array.from({ length: 11 }, (_, i) => a.map((v, k) => v + (b[k] - v) * (i / 10)));
+}
+export const worstContrast = (ink, samples) => Math.min(...samples.map((c) => contrast(ink, c)));
+/** { ink: 'light'|'dark', plate, ratio } — ratio is the worst label contrast the tile will actually show. */
+export function effectInk(colors = []) {
+  const samples = gradientSamples(colors);
+  if (!samples) return { ink: 'light', plate: true, ratio: plateContrast([255, 255, 255]) };
+  const light = worstContrast(INK_LIGHT, samples);
+  const dark = worstContrast(INK_DARK, samples);
+  const best = Math.max(light, dark);
+  if (best >= MIN_CONTRAST) return { ink: dark > light ? 'dark' : 'light', plate: false, ratio: best };
+  return { ink: 'light', plate: true, ratio: Math.min(...samples.map(plateContrast)) };
+}
+function plateContrast(c) { return contrast(INK_LIGHT, c.map((v) => v * (1 - PLATE_ALPHA))); }
+
 export function effectTile(e, L = lightSummary(targetState())) {
   const active = L.pressed === true && L.effect === e.n;
   const editable = ui.editEffects && targetState().kind === 'unit';
-  return `<button class="effect ${active ? 'active' : ''}" style="--e1:${esc(e.colors[0])};--e2:${esc(e.colors[1])}" data-act="${editable ? 'editEffect' : 'effect'}" data-n="${e.n}" aria-pressed="${active}">
+  const ink = effectInk(e.colors);
+  const cls = ['effect', active ? 'active' : '', ink.ink === 'dark' ? 'ink-dark' : '', ink.plate ? 'plate' : ''].filter(Boolean).join(' ');
+  return `<button class="${cls}" style="--e1:${esc(e.colors[0])};--e2:${esc(e.colors[1])}" data-act="${editable ? 'editEffect' : 'effect'}" data-n="${e.n}" aria-pressed="${active}">
     <span class="num">#${e.n}</span>${editable ? `<span class="fav icon-btn">${icon('edit')}</span>` : ''}
-    <span>${esc(e.name)}</span></button>`;
+    <span class="lbl">${esc(e.name)}</span></button>`;
 }
 
 function viewLight() {
@@ -68,7 +105,7 @@ function sheetEffect() {
     <label class="field"><span>Name</span><input type="text" id="effName" value="${esc(e.name)}"></label>
     <div class="grid cols-2"><label class="field"><span>Colour 1</span><input type="color" id="effC1" value="${esc(e.colors[0])}" style="width:100%;height:44px;border:0;background:none"></label>
     <label class="field"><span>Colour 2</span><input type="color" id="effC2" value="${esc(e.colors[1])}" style="width:100%;height:44px;border:0;background:none"></label></div>
-    <div class="row between"><span>Show on Home</span><button class="switch" role="switch" id="effFav" aria-checked="${!!e.favorite}" data-act="flip"></button></div>
+    <div class="row between"><span id="effFavLabel">Show on Home</span><button class="switch" role="switch" id="effFav" aria-labelledby="effFavLabel" aria-checked="${!!e.favorite}" data-act="flip"></button></div>
     <button class="btn primary" data-act="saveEffect">Save</button></div>`;
 }
 
