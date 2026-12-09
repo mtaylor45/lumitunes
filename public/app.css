@@ -229,7 +229,7 @@ label.field > span { display: block; font-size: var(--t-footnote); color: var(--
 .list .thumb svg { width: 20px; height: 20px; color: var(--muted); }
 .list .t { font-weight: 600; }
 .list .s { font-size: var(--t-footnote); color: var(--muted); }
-.list .main { flex: 1; min-width: 0; text-align: left; }
+.list .main { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
 .empty { text-align: center; color: var(--muted); padding: 32px 16px; }
 
 /* mini player */
@@ -252,7 +252,7 @@ label.field > span { display: block; font-size: var(--t-footnote); color: var(--
 
 /* Seven 44px day buttons fit a 390pt-wide sheet; narrower screens wrap to a second row rather than shrink them. */
 .days { display: flex; flex-wrap: wrap; gap: 6px; }
-.days button { width: var(--target); height: var(--target); border-radius: 50%; background: var(--surface-2); border: 1px solid var(--line); font-weight: 700; font-size: var(--t-footnote); }
+.days button { min-width: var(--target); min-height: var(--target); padding: 0 var(--s-1); border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 700; font-size: var(--t-footnote); }
 .days button[aria-pressed="true"] { background: var(--text); color: var(--on-text); }
 .action-row { display: grid; grid-template-columns: 1fr 1fr 44px; gap: 8px; align-items: center; }
 
@@ -265,6 +265,7 @@ label.field > span { display: block; font-size: var(--t-footnote); color: var(--
 .log { font-family: var(--font-mono); font-size: var(--t-caption1); line-height: 1.5; background: var(--log-bg); border-radius: var(--radius-sm); padding: 10px; max-height: 220px; overflow: auto; }
 .log .tx { color: var(--log-tx); }
 .log .rx { color: var(--ok); }
+.hint, .note { overflow-wrap: anywhere; }
 .note { font-size: var(--t-footnote); color: var(--muted); background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 12px; }
 
 /* ---- S02 multi-device UI (UX spec 12). Appended so the single-unit rules above are unchanged. */
@@ -414,9 +415,9 @@ input[type="text"], input[type="url"], input[type="password"], input[type="numbe
 .effect.plate > .lbl, .effect.plate > .num { align-self: flex-start; background: var(--effect-plate); color: var(--knob); text-shadow: none; padding: 1px var(--s-2); border-radius: 8px; }
 
 /* Larger Text: when the view is narrow in rem (accessibility sizes), stack instead of squeezing. */
-/* The container is .content (topbar and view), so both respond to the text size. */
-.content { container: view / inline-size; }
-@container view (max-width: 16rem) {
+/* The containers are .content (topbar and view) and .sheet; each query answers to the nearest one. */
+.content, .sheet { container-type: inline-size; }
+@container (max-width: 16rem) {
   .grid.auto, .grid.cols-2 { grid-template-columns: minmax(0, 1fr); }
   .action-row, .action-target.with-stagger { grid-template-columns: minmax(0, 1fr); }
   .action-row > .icon-btn { justify-self: end; }

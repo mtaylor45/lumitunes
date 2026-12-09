@@ -1109,10 +1109,12 @@ test('HIG layout: chip rows fade at the trailing edge and wrap at accessibility 
   const decls = cssDecls(read(CSS_FILE));
   const chips = decls.filter((d) => d.ctx.join() === '.chips');
   assert.ok(chips.some((d) => d.prop === 'mask-image') && chips.some((d) => d.prop === '-webkit-mask-image'));
-  const cq = decls.filter((d) => d.ctx[0]?.startsWith('@container view') && d.ctx[1] === '.chips');
+  const cq = decls.filter((d) => d.ctx[0]?.startsWith('@container') && d.ctx[1] === '.chips');
   assert.ok(cq.some((d) => d.prop === 'flex-wrap' && d.value === 'wrap'));
   assert.ok(cq.some((d) => d.prop === 'mask-image' && d.value === 'none'));
-  assert.match(decls.find((d) => d.ctx[0]?.startsWith('@container view')).ctx[0], /max-width: \d+rem/, 'the query is in rem, so it follows the text size');
+  assert.match(decls.find((d) => d.ctx[0]?.startsWith('@container')).ctx[0], /max-width: \d+rem/, 'the query is in rem, so it follows the text size');
+  assert.ok(decls.some((d) => d.ctx.join() === '.content, .sheet' && d.prop === 'container-type' && d.value === 'inline-size'), 'the page and the sheet are both containers');
+  assert.ok(decls.some((d) => d.ctx[0]?.startsWith('@container') && d.ctx[1] === '.action-row, .action-target.with-stagger'), 'editor step rows stack');
 });
 
 // Phase 3: accessibility.
@@ -1202,7 +1204,7 @@ test('HIG a11y: controls meet 44x44, with small visuals growing their hit area i
   const get = (sel, prop, ctx0) => decls.filter((d) => innermostRule(d.ctx) === sel && d.prop === prop && (ctx0 === undefined ? d.ctx.length === 1 : d.ctx[0] === ctx0)).map((d) => d.value);
   assert.deepEqual(get(':root', '--target'), ['44px']);
   const is44 = (v) => v === 'var(--target)' || /^(4[4-9]|[5-9]\d)px$/.test(v);
-  for (const [sel, prop] of [['.chip', 'min-height'], ['.segmented button', 'min-height'], ['.days button', 'width'], ['.days button', 'height'], ['input[type="range"]', 'height'], ['.btn', 'min-height'], ['.icon-btn', 'width'], ['.icon-btn', 'height'], ['.np-link', 'min-height']]) {
+  for (const [sel, prop] of [['.chip', 'min-height'], ['.segmented button', 'min-height'], ['.days button', 'min-width'], ['.days button', 'min-height'], ['input[type="range"]', 'height'], ['.btn', 'min-height'], ['.icon-btn', 'width'], ['.icon-btn', 'height'], ['.np-link', 'min-height']]) {
     const v = get(sel, prop);
     assert.ok(v.length && v.every(is44), `${sel} ${prop}: ${v}`);
   }

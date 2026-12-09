@@ -77,7 +77,14 @@ const MEASURE = () => {
   const overflowX = document.documentElement.scrollWidth - window.innerWidth;
   const wide = overflowX > 1 ? [...document.querySelectorAll('#view *, .topbar *, #sheet *')].filter((el) => vis(el) && el.getBoundingClientRect().right > window.innerWidth + 1 && ![...el.children].some((c) => c.getBoundingClientRect().right > window.innerWidth + 1)).slice(0, 4).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).trim().replace(/\s+/g, '.')}`) : [];
   const blur = [...document.querySelectorAll('*')].filter((el) => { const cs = getComputedStyle(el); const f = cs.backdropFilter || cs.webkitBackdropFilter; return f && f !== 'none' && vis(el); }).map((el) => el.id || el.className);
-  return { small, overflowX, wide, blur };
+  // Text that spills out of its box (intentional ellipsis and sideways-scrolling rows excepted).
+  const spill = [...document.querySelectorAll('#view *, .topbar *, #sheet *, #mini *')].filter((el) => {
+    if (!vis(el) || el.clientWidth === 0 || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) return false;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'inline' || cs.textOverflow === 'ellipsis' || /auto|scroll/.test(cs.overflowX) || el.closest('.ellipsis, select, .chips')) return false;
+    return el.scrollWidth > el.clientWidth + 1;
+  }).slice(0, 4).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).trim().replace(/\s+/g, '.')} "${el.textContent.trim().slice(0, 24)}"`);
+  return { small, overflowX, wide, blur, spill };
 };
 
 // Scroll to the bottom and check the last element of the view (or sheet) is not under the tab bar or mini player.
@@ -117,7 +124,8 @@ async function main() {
   await env.ok('POST', '/api/devices/main/light/power', { on: true });
 
   const axePath = resolveAxe();
-  const report = { axe: axePath ? path.relative(REPO, axePath) : 'skipped: axe-core is not installed (set AXE_DIR to a folder with node_modules/axe-core)', results: [] };
+  const axeVersion = axePath ? JSON.parse(fs.readFileSync(path.join(path.dirname(axePath), 'package.json'), 'utf8')).version : null;
+  const report = { axe: axePath ? `axe-core ${axeVersion}` : 'skipped: axe-core is not installed (set AXE_DIR to a folder with node_modules/axe-core)', results: [] };
   const browser = await chromium.launch();
   let failures = 0;
   try {
@@ -158,6 +166,7 @@ async function main() {
           const probs = [
             ...r.small.map((s) => `target ${s}`),
             ...(r.overflowX > 1 ? [`horizontal overflow ${r.overflowX}px: ${r.wide.join(', ')}`] : []),
+            ...r.spill.map((x) => `text spills out of its box: ${x}`),
             ...(r.covered ? [`covered: ${r.covered}`] : []),
             ...(mode === 'transparency' && r.blur.length ? [`blur with Reduce Transparency: ${r.blur.join(', ')}`] : []),
             ...(r.motion && (r.motion.running.length || Object.values(r.motion.transitions).some((d) => d !== '0s')) ? [`motion: ${JSON.stringify(r.motion)}`] : []),
