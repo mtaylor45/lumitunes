@@ -1,12 +1,12 @@
 // Home view. Hero, scenes, music, favourite effects and sockets follow the current target.
 import { esc, S, player, thumb } from '../core.js';
-import { icon } from '../icons.js';
+import { icon, sceneIcon } from '../icons.js';
 import { registerView } from '../render.js';
 import { targetState, lightSummary } from '../target.js';
 import { heroCard, effectTile, socketTiles } from './light.js';
 
 function sceneChips() {
-  return `<div class="chips">${S.scenes.map((s) => `<button class="chip" data-act="scene" data-id="${esc(s.id)}"><span aria-hidden="true">${esc(s.icon || '✨')}</span>${esc(s.name)}</button>`).join('')}
+  return `<div class="chips">${S.scenes.map((s) => `<button class="chip" data-act="scene" data-id="${esc(s.id)}">${icon(sceneIcon(s.icon))}${esc(s.name)}</button>`).join('')}
     <a class="chip" href="#routines">${icon('plus')} New</a></div>`;
 }
 

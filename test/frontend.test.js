@@ -1248,3 +1248,80 @@ test('HIG a11y: status never relies on colour alone, and the sheet is modal', ()
   assert.match(render, /app\.inert = !!s/, 'the page behind an open sheet is inert');
   assert.match(render, /if \(back\?\.isConnected\) back\.focus/, 'closing returns focus to the opener');
 });
+
+// Phase 4: icons.
+const EMOJI_RE = /\p{Extended_Pictographic}|⏻/u;
+test('HIG icons: scene glyphs exist, and old emoji icons (seeds, packs, examples) map to them', async () => {
+  const icons = await importPub('js/icons.js');
+  assert.ok(icons.SCENE_ICONS.length >= 10 && icons.SCENE_ICONS.length <= 15, `${icons.SCENE_ICONS.length} scene icons`);
+  for (const [n, label] of icons.SCENE_ICONS) {
+    assert.ok(icons.I[n], `icons.js has a ${n} glyph`);
+    assert.ok(label && !EMOJI_RE.test(label), `${n} has a text name`);
+    assert.equal(icons.sceneIcon(n), n, 'a glyph name stays as it is');
+  }
+  for (const n of ['sparkle', 'tree', 'star', 'snowflake', 'moon', 'sun', 'party', 'music', 'bell', 'gift', 'heart', 'home']) assert.ok(icons.SCENE_ICONS.some(([x]) => x === n), `required glyph ${n}`);
+  // Every emoji that ships in seeds and example packs, and the old editor default.
+  const shipped = new Set([...defaults().scenes.map((s) => s.icon), '✨']);
+  for (const f of walk(path.resolve(PUBLIC, '..', 'examples')).filter((x) => x.endsWith('.json'))) for (const m of read(f).matchAll(/"icon":\s*"([^"]*)"/g)) shipped.add(m[1]);
+  for (const e of shipped) assert.ok(e === '✨' || icons.sceneIcon(e) !== 'sparkle', `shipped icon ${e} maps to a specific glyph (got ${icons.sceneIcon(e)})`);
+  assert.equal(icons.sceneIcon('🎉'), 'party');
+  assert.equal(icons.sceneIcon('🌙'), 'moon');
+  assert.equal(icons.sceneIcon('⏻'), 'power');
+  assert.equal(icons.sceneIcon('❄️'), 'snowflake', 'variation selectors are ignored');
+  assert.equal(icons.sceneIcon('🎄'), 'tree');
+  assert.equal(icons.sceneIcon('💀'), 'ghost');
+  for (const junk of ['🦄', '', '   ', null, undefined, 42, {}, '<img src=x onerror=alert(1)>', 'constructor', '__proto__']) assert.equal(icons.sceneIcon(junk), 'sparkle', `${String(junk)} falls back`);
+});
+
+test('HIG icons: no emoji as interface icons; scenes render glyphs and the editor has an icon picker', async () => {
+  const { core, renderMod } = await load();
+  const st = singleUnitState(maFixture({}));
+  st.scenes = [...st.scenes, { id: 'old', name: 'Old', icon: '🦄', actions: [] }, { id: 'new', name: 'New', icon: 'tree', actions: [] }];
+  core.setState(st);
+  for (const route of ['home', 'routines']) {
+    const html = renderMod.viewHtml(route);
+    assert.doesNotMatch(html, EMOJI_RE, `${route} renders an emoji`);
+    assert.ok(count(html, /<svg[^>]*aria-hidden="true"/g) >= st.scenes.length, `${route}: decorative glyphs are hidden`);
+  }
+  const sheet = (draft) => renderMod.sheetHtml({ type: 'editor', kind: 'scenes', draft: { actions: [], days: [], ...draft } });
+  const ed = sheet({ id: 'party', name: 'Party', icon: '🎉' });
+  assert.doesNotMatch(ed, EMOJI_RE);
+  assert.match(ed, /role="radiogroup" aria-labelledby="iconPickLabel" data-rove/);
+  assert.equal(count(ed, /role="radio"/g), 15);
+  assert.equal(count(ed, /aria-checked="true"/g), 1);
+  assert.match(ed, /aria-checked="true" tabindex="0" aria-label="Party" data-act="pickIcon" data-icon="party"/, 'the old emoji shows as its glyph');
+  assert.equal(count(ed, /tabindex="0"/g), 1, 'one tab stop in the group');
+  assert.doesNotMatch(sheet({ name: 'x' }), /aria-checked="true"[^>]*data-icon="(?!sparkle)/, 'no icon means sparkle');
+  assert.doesNotMatch(renderMod.sheetHtml({ type: 'editor', kind: 'schedules', draft: { name: 'x', time: '07:00', days: [], actions: [] } }), /radiogroup/, 'schedules have no icon');
+  for (const f of ['js/views/home.js', 'js/views/routines.js']) assert.doesNotMatch(read(path.join(PUBLIC, f)), EMOJI_RE, `${f} has an emoji literal`);
+});
+
+test('HIG icons: picking an icon updates the draft with a glyph name, and openEditor migrates the emoji', async () => {
+  const { core, renderMod } = await load();
+  core.setState(singleUnitState(maFixture({})));
+  const src = read(path.join(PUBLIC, 'js', 'views', 'routines.js'));
+  assert.match(src, /if \(kind === 'scenes'\) draft\.icon = sceneIcon\(draft\.icon\);/);
+  assert.equal(typeof renderMod.actions.pickIcon, 'function');
+  // pickIcon re-renders the sheet, which needs a DOM; check the draft change with renderSheet's DOM calls stubbed out.
+  const el = { innerHTML: '', hidden: false, querySelector: () => null, setAttribute() {}, removeAttribute() {}, contains: () => false };
+  const prevDoc = globalThis.document; const prevCss = globalThis.CSS;
+  stubGlobal('document', { querySelector: (s) => (s === '.app' ? {} : el), activeElement: null });
+  stubGlobal('CSS', { escape: (x) => x });
+  try {
+    core.ui.sheet = { type: 'editor', kind: 'scenes', draft: { name: 'x', icon: 'sparkle', actions: [], days: [] } };
+    renderMod.actions.pickIcon({ icon: 'gift' });
+    assert.equal(core.ui.sheet.draft.icon, 'gift');
+    renderMod.actions.pickIcon({ icon: '<b>' });
+    assert.equal(core.ui.sheet.draft.icon, 'sparkle', 'only known glyphs are stored');
+  } finally { core.ui.sheet = null; stubGlobal('document', prevDoc); stubGlobal('CSS', prevCss); }
+});
+
+test('HIG icons: an opaque 180px apple-touch-icon, and opaque 192/512 icons', () => {
+  const html = read(path.join(PUBLIC, 'index.html'));
+  assert.match(html, /<link rel="apple-touch-icon" sizes="180x180" href="\/icons\/apple-touch-icon.png">/);
+  const png = (f) => { const b = fs.readFileSync(path.join(PUBLIC, 'icons', f)); return { w: b.readUInt32BE(16), h: b.readUInt32BE(20), colorType: b[25] }; };
+  assert.deepEqual(png('apple-touch-icon.png'), { w: 180, h: 180, colorType: 2 }, 'RGB, no alpha channel');
+  assert.equal(png('icon-192.png').colorType, 2);
+  assert.equal(png('icon-512.png').colorType, 2);
+  assert.match(read(path.join(PUBLIC, 'manifest.webmanifest')), /"purpose": "maskable"/, 'the maskable icon stays');
+});

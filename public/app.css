@@ -395,6 +395,13 @@ input[type="text"], input[type="url"], input[type="password"], input[type="numbe
   .effect:active { transform: none; }
 }
 
+/* Scene icon picker (routines editor): 44px glyph radios; the chosen one is a filled tile, not only a colour change. */
+.field-label { margin: 0 2px var(--s-2); }
+.icon-pick { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.icon-pick button { width: var(--target); height: var(--target); display: grid; place-items: center; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); }
+.icon-pick button svg { width: 22px; height: 22px; }
+.icon-pick button[aria-checked="true"] { background: var(--text); color: var(--on-text); border-color: var(--text); }
+
 /* Materials: glass only on the control layer, with the -webkit- prefix for iOS 17 and earlier. */
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
   .nav, .mini { -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }

@@ -33,5 +33,34 @@ export const I = {
   warn: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>',
   group: '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20a6 6 0 0 1 12 0M15 14.5a4.5 4.5 0 0 1 6 4.5"/>',
   chev: '<path d="m6 9 6 6 6-6"/>',
+  // Scene glyphs (24 grid, stroke 2), picked in the scene editor.
+  sparkle: '<path d="M12 4c.8 4.4 2.6 6.2 7 7-4.4.8-6.2 2.6-7 7-.8-4.4-2.6-6.2-7-7 4.4-.8 6.2-2.6 7-7z"/><path d="M19 2v4M17 4h4"/>',
+  tree: '<path d="M12 2 6.5 9.5H9L5 15.5h14l-4-6h2.5z"/><path d="M12 15.5V21"/>',
+  snowflake: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7M9 4l3 2 3-2M9 20l3-2 3 2"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  party: '<path d="M4 20 8.5 8.5l7 7z"/><path d="M14 3v2M20 9h1.5M17 7l2-2M12.5 9.5c1.5-1.8 3.2-2.5 5-2"/>',
+  bell: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+  gift: '<rect x="3" y="8" width="18" height="5" rx="1"/><path d="M5 13v8h14v-8M12 8v13M12 8C10.5 5 7 4 7 6.5S10 8 12 8zM12 8c1.5-3 5-4 5-1.5S14 8 12 8z"/>',
+  heart: '<path d="M12 20s-7-4.4-9-9a4.8 4.8 0 0 1 9-3 4.8 4.8 0 0 1 9 3c-2 4.6-9 9-9 9z"/>',
+  ghost: '<path d="M5 21V10a7 7 0 0 1 14 0v11l-2.3-1.8-2.4 1.8-2.3-1.8-2.3 1.8-2.4-1.8z"/><path d="M9.5 10h.01M14.5 10h.01"/>',
 };
+// Scene icons: [glyph, accessible name]. Scenes store the glyph name; older data stored an emoji, which
+// sceneIcon() maps to the nearest glyph (anything unknown becomes 'sparkle'), so old scenes keep working.
+export const SCENE_ICONS = [['sparkle', 'Sparkle'], ['tree', 'Tree'], ['star', 'Star'], ['snowflake', 'Snowflake'], ['moon', 'Moon'],
+  ['sun', 'Sun'], ['party', 'Party'], ['music', 'Music'], ['bell', 'Bell'], ['gift', 'Gift'], ['heart', 'Heart'], ['home', 'Home'],
+  ['power', 'Power'], ['bulb', 'Light bulb'], ['ghost', 'Ghost']];
+export const DEFAULT_SCENE_ICON = 'sparkle';
+const EMOJI_ICON = new Map(Object.entries({
+  '✨': 'sparkle', '🌟': 'star', '⭐': 'star', '💫': 'sparkle', '🎬': 'star', '🎄': 'tree', '🌲': 'tree', '❄': 'snowflake', '☃': 'snowflake', '⛄': 'snowflake',
+  '🌙': 'moon', '🌛': 'moon', '🌜': 'moon', '🌃': 'moon', '😴': 'moon', '☀': 'sun', '🌞': 'sun', '🌅': 'sun', '🎉': 'party', '🥳': 'party', '🎊': 'party',
+  '🎵': 'music', '🎶': 'music', '🎧': 'music', '🔔': 'bell', '🎁': 'gift', '❤': 'heart', '💖': 'heart', '💕': 'heart', '🧡': 'heart',
+  '🏠': 'home', '🏡': 'home', '⏻': 'power', '🔌': 'power', '💡': 'bulb', '🕯': 'bulb', '💀': 'ghost', '👻': 'ghost', '🦇': 'ghost', '🎃': 'ghost',
+}));
+const SCENE_ICON_NAMES = new Set(SCENE_ICONS.map(([n]) => n));
+export function sceneIcon(v) {
+  if (typeof v !== 'string') return DEFAULT_SCENE_ICON;
+  const s = v.trim();
+  if (SCENE_ICON_NAMES.has(s)) return s;
+  return EMOJI_ICON.get(s.replace(/[\uFE0E\uFE0F]/g, '')) ?? DEFAULT_SCENE_ICON; // a Map: no prototype keys
+}
 export const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[name] || ''}</svg>`;
