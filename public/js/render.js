@@ -39,6 +39,9 @@ export function renderSheet() {
   const s = ui.sheet;
   const el = $('#sheet');
   $('#sheet').hidden = $('#sheetBackdrop').hidden = !s;
+  // Everything behind an open sheet is inert, so VoiceOver and Tab stay in the sheet (aria-modal alone is not enough on iOS).
+  const app = document.querySelector('.app');
+  if (app) app.inert = !!s;
   if (!s) return;
   const active = document.activeElement;
   const keep = el.contains(active) ? active.dataset.id : undefined;
@@ -52,6 +55,12 @@ export function renderSheet() {
   const want = s.focusId ?? keep;
   s.focusId = null;
   if (want) el.querySelector(`[data-id="${CSS.escape(want)}"]`)?.focus({ preventScroll: true });
+}
+/** The markup of a sheet for a given ui.sheet value, without touching the DOM (test hook, like viewHtml). */
+export function sheetHtml(sheet) {
+  const prev = ui.sheet;
+  ui.sheet = sheet;
+  try { return (sheets[sheet.type] || (() => ''))(); } finally { ui.sheet = prev; }
 }
 export function openSheet(sheet) {
   const a = document.activeElement;
@@ -120,7 +129,7 @@ export function syncMiniHeight(m = $('#mini')) {
 }
 function miniHtml(p) {
   return `<div class="thumb">${safeArt(p.current.art) ? `<img src="${esc(safeArt(p.current.art))}" alt="">` : ''}</div>
-    <a class="grow" href="#music" style="color:inherit;text-decoration:none"><div class="ellipsis strong">${esc(p.current.title)}</div><div class="ellipsis muted small">${esc(p.output?.name || '')}</div></a>
+    <a class="grow np-link" href="#music"><div class="ellipsis strong">${esc(p.current.title)}</div><div class="ellipsis muted small">${esc(p.output?.name || '')}</div></a>
     <button class="icon-btn" data-act="toggle" aria-label="${p.status === 'playing' ? 'Pause' : 'Play'}">${icon(p.status === 'playing' ? 'pause' : 'play')}</button>
     <button class="icon-btn" data-act="next" aria-label="Next">${icon('next')}</button>
     <div class="bar" data-live="minibar" style="width:${pct(livePos(), p.duration)}%"></div>`;

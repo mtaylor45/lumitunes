@@ -172,6 +172,38 @@ async function main() {
         await ctx.close();
       }
     }
+    // Toasts, live: an error stays until dismissed (and its close button is 44px); a confirmation lasts at least 5 s.
+    {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      await page.goto(`${base}/#home`, { waitUntil: 'load' });
+      await page.waitForFunction(() => document.querySelector('#view')?.innerHTML.length > 50);
+      const shown = () => page.evaluate(() => !document.querySelector('#toast').hidden);
+      const probs = [];
+      await page.evaluate(() => import('/js/core.js').then((m) => m.toast('Something failed', true)));
+      await page.waitForTimeout(6500);
+      if (!(await shown())) probs.push('error toast hid itself');
+      const role = await page.evaluate(() => document.querySelector('#toast').getAttribute('role'));
+      if (role !== 'alert') probs.push(`error toast role ${role}`);
+      const box = await page.locator('#toastClose').boundingBox();
+      if (!box || box.width < 44 || box.height < 44) probs.push(`close button ${box?.width}x${box?.height}`);
+      await page.click('#toastClose');
+      if (await shown()) probs.push('close button did not dismiss');
+      await page.evaluate(() => import('/js/core.js').then((m) => m.toast('Saved')));
+      await page.waitForTimeout(4600);
+      if (!(await shown())) probs.push('confirmation gone before 5 s');
+      await page.hover('#toast'); await page.waitForTimeout(1500);
+      if (!(await shown())) probs.push('confirmation hid while hovered');
+      await page.mouse.move(5, 5); await page.waitForTimeout(2200);
+      if (await shown()) probs.push('confirmation did not hide after hover ended');
+      // An error, then a successful action: the error goes.
+      await page.evaluate(() => import('/js/core.js').then((m) => m.toast('Old error', true)));
+      await page.click('[data-act="nextEffect"]'); await page.waitForTimeout(500);
+      if (await shown()) probs.push('error survived a successful action');
+      await page.close();
+      failures += probs.length;
+      report.toast = probs;
+      console.log(`${probs.length ? 'FAIL' : 'ok  '} toast behaviour${probs.length ? '\n      ' + probs.join('\n      ') : ''}`);
+    }
   } finally {
     await browser.close();
     for (const fn of cleanups.reverse()) await fn();

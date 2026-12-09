@@ -1,5 +1,5 @@
 // Music view: now playing, library, sources, radio, queue, output sheet.
-import { $, esc, fmt, S, ui, api, post, toast, route, player, livePos, pct, modeIcon, modeNext, modeLabel, thumb, safeArt, maActive } from '../core.js';
+import { $, esc, fmt, S, ui, api, post, toast, route, player, livePos, pct, modeIcon, modeNext, modeLabel, thumb, safeArt, maActive, nowPlayingMark } from '../core.js';
 import { icon } from '../icons.js';
 import { sourceToggle, maTabsHtml, maDown, maBlocker, providerName as provName, handleInput as maInput } from './ma-music.js';
 import { registerView, registerSheet, registerActions, registerForm, actions, renderView, closeSheet } from '../render.js';
@@ -75,8 +75,8 @@ function tabRadio() {
 function tabQueue() {
   const p = player();
   if (!p.queue.length) return '<div class="empty">The queue is empty.</div>';
-  return `<ul class="list" style="margin-top:12px">${p.queue.map((t, i) => `<li class="${i === p.index ? 'current' : ''}"><div class="thumb">${thumb(t.art)}</div>
-    <button class="main" data-act="playIndex" data-i="${i}"><div class="t ellipsis">${esc(t.title)}</div><div class="s ellipsis">${esc(t.artist || '')}</div></button>
+  return `<ul class="list" style="margin-top:12px">${p.queue.map((t, i) => `<li class="${i === p.index ? 'current' : ''}"${i === p.index ? ' aria-current="true"' : ''}><div class="thumb">${thumb(t.art)}</div>
+    <button class="main" data-act="playIndex" data-i="${i}"><div class="t ellipsis">${i === p.index ? nowPlayingMark() : ''}${esc(t.title)}</div><div class="s ellipsis">${esc(t.artist || '')}</div></button>
     <button class="icon-btn" data-act="dequeue" data-i="${i}" aria-label="Remove">${icon('x')}</button></li>`).join('')}</ul>`;
 }
 

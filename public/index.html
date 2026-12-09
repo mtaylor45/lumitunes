@@ -20,7 +20,7 @@
       <header class="topbar">
         <div class="brand"><span class="logo" aria-hidden="true"></span><span id="deviceName">Lumitunes</span></div>
         <button class="chip ghost" id="outputChip" aria-label="Choose speaker"></button>
-        <span class="conn" id="conn" title="Connecting…"></span>
+        <span class="conn" id="conn" role="img" aria-label="Connecting" title="Connecting…"></span>
       </header>
       <p class="note warn" id="offline" role="status" hidden>Lost connection to Lumitunes. Reconnecting… What you see may be out of date.</p>
       <main id="view" tabindex="-1"></main>
@@ -30,7 +30,7 @@
   <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
   <section class="sheet" id="sheet" role="dialog" aria-modal="true" hidden></section>
   <p class="sr" id="maStatus" role="status" aria-live="polite"></p>
-  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toastMsg"></span><button type="button" class="icon-btn toast-x" id="toastClose" aria-label="Dismiss" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

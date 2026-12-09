@@ -663,7 +663,7 @@ test('S04 MA mode: Search / Library / Queue tabs, local tabs hidden, static spea
   const q = renderMod.viewHtml('music');
   assert.equal(count(q, /data-act="playIndex"/g), 2);
   assert.equal(count(q, /data-act="dequeue"/g), 2);
-  assert.match(q, /<li class="current">[\s\S]*Two/);
+  assert.match(q, /<li class="current" aria-current="true">[\s\S]*?class="np-mark"[\s\S]*?Now playing: <\/span><\/span>Two/); // current row: aria-current plus a visible glyph, not colour alone
   // library tab
   core.ui.maTab = 'library'; core.ui.maLib = { items: [{ uri: 'spotify://playlist/1', mediaType: 'playlist', name: 'Mix', provider: 'spotify' }] };
   const l = renderMod.viewHtml('music');
@@ -1113,4 +1113,138 @@ test('HIG layout: chip rows fade at the trailing edge and wrap at accessibility 
   assert.ok(cq.some((d) => d.prop === 'flex-wrap' && d.value === 'wrap'));
   assert.ok(cq.some((d) => d.prop === 'mask-image' && d.value === 'none'));
   assert.match(decls.find((d) => d.ctx[0]?.startsWith('@container view')).ctx[0], /max-width: \d+rem/, 'the query is in rem, so it follows the text size');
+});
+
+// Phase 3: accessibility.
+/** Every <button> and <a> in an HTML string that has neither visible/sr text nor aria-label(ledby). */
+export function unnamedControls(html) {
+  const out = [];
+  for (const m of html.matchAll(/<(button|a)\b([^>]*)>([\s\S]*?)<\/\1>/g)) {
+    const attrs = m[2];
+    if (/\baria-label="[^"]*\S[^"]*"/.test(attrs) || /\baria-labelledby="[^"]+"/.test(attrs)) continue;
+    const text = m[3].replace(/<svg\b[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').replace(/&nbsp;|&#160;/g, ' ').trim();
+    if (!text) out.push(m[0].slice(0, 160));
+  }
+  return out;
+}
+/** A two-unit state with a group, so the multi-unit markup (switcher, device steps, group sheet) renders. */
+function multiUnitState() {
+  const st = singleUnitState(maFixture({}));
+  const roof = JSON.parse(JSON.stringify(st.devices[0]));
+  Object.assign(roof, { id: 'roof', name: 'Roof' });
+  st.devices.push(roof);
+  st.groups = [{ id: 'yard', name: 'Yard', members: [{ device: st.devices[0].id, offsetMs: 0 }, { device: 'roof', offsetMs: 150 }] }];
+  return st;
+}
+
+test('HIG a11y: every button and link in every view and sheet has an accessible name', async () => {
+  const { core, renderMod } = await load();
+  assert.equal(typeof renderMod.sheetHtml, 'function', 'render.js exports the sheetHtml(sheet) test hook');
+  const problems = [];
+  const check = (where, html) => { assert.equal(typeof html, 'string', where); for (const c of unnamedControls(html)) problems.push(`${where}: ${c}`); };
+  const fixtures = {
+    single: () => singleUnitState(maFixture({})),
+    multi: multiUnitState,
+    maMode: () => s04State(),
+    maLocal: () => s04State({ source: 'lumitunes' }),
+    maOff: () => singleUnitState({ enabled: false }),
+  };
+  for (const [name, make] of Object.entries(fixtures)) {
+    const st = make();
+    st.player.queue = [{ id: 'q1', title: 'One', artist: 'A' }, { id: 'q2', title: 'Two', artist: 'B' }];
+    st.player.index = 1; st.player.current = st.player.queue[1];
+    st.devices[0].effects[0].favorite = true;
+    core.setState(st); resetMaUi(core.ui); core.ui.target = null;
+    for (const route of [...ROUTES, 'devices']) {
+      for (const tab of route === 'music' ? ['library', 'sources', 'radio', 'queue'] : [null]) {
+        for (const maTab of route === 'music' ? ['search', 'library', 'queue'] : [null]) {
+          if (tab) core.ui.tab = tab;
+          if (maTab) core.ui.maTab = maTab;
+          globalThis.location.hash = `#${route}`;
+          check(`${name}/${route}${tab ? `/${tab}` : ''}${maTab ? `/${maTab}` : ''}`, renderMod.viewHtml(route));
+        }
+      }
+    }
+    core.ui.editEffects = true; check(`${name}/light (editing effects)`, renderMod.viewHtml('light')); core.ui.editEffects = false;
+    const S = core.S; const u = S.devices[0];
+    const scene = S.scenes[0]; const sched = { id: 's1', name: 'Evening', enabled: true, time: '17:30', days: [1, 2], actions: [{ type: 'power', on: true }] };
+    const allSteps = ['power', 'effect', 'relay', 'relaysAll', 'play', 'stop', 'volume', 'volumeRamp', 'sleep', 'scene', 'wait', 'maPlay', 'maTransport', 'maVolume'].map((type) => ({ type, device: name === 'multi' ? '*' : undefined }));
+    const sheets = [
+      { type: 'timer' }, { type: 'output' }, { type: 'effect', n: 1 },
+      { type: 'editor', kind: 'scenes', draft: { ...JSON.parse(JSON.stringify(scene)), days: [] } },
+      { type: 'editor', kind: 'scenes', draft: { name: '', icon: 'sparkle', actions: allSteps, days: [] } },
+      { type: 'editor', kind: 'schedules', draft: sched },
+      { type: 'editor', kind: 'schedules', draft: { ...sched, id: undefined, name: '' } },
+      { type: 'maitem', item: { uri: 'spotify://playlist/1', mediaType: 'playlist', name: 'Mix', provider: 'spotify' } },
+      { type: 'switcher' },
+      { type: 'addDevice', draft: { name: '', host: '', port: '48899', localPort: '0', tcpPort: '48898' }, errors: {}, formError: null, busy: false, more: true, added: null },
+      { type: 'editDevice', id: u.id, draft: { name: u.name, host: u.host, port: String(u.port), localPort: String(u.localPort), tcpPort: String(u.tcpPort) }, errors: {}, formError: null, busy: false, more: true, confirm: true },
+      { type: 'group', draft: { id: null, name: '', members: [], gap: '150', effect: 1, addPick: '' }, saved: null, savedName: '', errors: {}, formError: null, busy: false, confirm: false, chasing: false },
+    ];
+    if (S.groups.length) {
+      const g = S.groups[0];
+      const draft = { id: g.id, name: g.name, members: g.members.map((m) => ({ device: m.device, offsetMs: String(m.offsetMs) })), gap: '150', effect: 1, addPick: '' };
+      sheets.push({ type: 'group', draft, saved: JSON.stringify({ name: g.name, members: draft.members.map((m) => [m.device, m.offsetMs]) }), savedName: g.name, errors: {}, formError: null, busy: false, confirm: true, chasing: false });
+    }
+    for (const sh of sheets) check(`${name}/sheet ${sh.type}${sh.kind ? ` ${sh.kind}` : ''}${sh.draft?.id ? ' (existing)' : ''}`, renderMod.sheetHtml(sh));
+  }
+  assert.deepEqual(problems, []);
+  // The audit's confirmed gap: the editor's delete button is named after what it deletes.
+  core.setState(singleUnitState(maFixture({})));
+  const ed = renderMod.sheetHtml({ type: 'editor', kind: 'scenes', draft: { id: 'party', name: 'Party', actions: [], days: [] } });
+  assert.match(ed, /data-act="deleteEditor" aria-label="Delete Party"/);
+  // The checker itself catches an icon-only control.
+  assert.equal(unnamedControls(`<button data-act="x"><svg aria-hidden="true"><path/></svg></button><a href="#">${'<span class="sr">ok</span>'}</a>`).length, 1);
+});
+
+test('HIG a11y: controls meet 44x44, with small visuals growing their hit area instead', () => {
+  const decls = cssDecls(read(CSS_FILE));
+  const get = (sel, prop, ctx0) => decls.filter((d) => innermostRule(d.ctx) === sel && d.prop === prop && (ctx0 === undefined ? d.ctx.length === 1 : d.ctx[0] === ctx0)).map((d) => d.value);
+  assert.deepEqual(get(':root', '--target'), ['44px']);
+  const is44 = (v) => v === 'var(--target)' || /^(4[4-9]|[5-9]\d)px$/.test(v);
+  for (const [sel, prop] of [['.chip', 'min-height'], ['.segmented button', 'min-height'], ['.days button', 'width'], ['.days button', 'height'], ['input[type="range"]', 'height'], ['.btn', 'min-height'], ['.icon-btn', 'width'], ['.icon-btn', 'height'], ['.np-link', 'min-height']]) {
+    const v = get(sel, prop);
+    assert.ok(v.length && v.every(is44), `${sel} ${prop}: ${v}`);
+  }
+  assert.ok(decls.some((d) => d.ctx.join() === '.days' && d.prop === 'flex-wrap' && d.value === 'wrap'), 'day buttons wrap rather than shrink');
+  // The 32px switch grows to 44 with an overlay: 32 + 6 + 6.
+  assert.deepEqual(get('.switch::before', 'inset'), ['-6px 0']);
+  assert.deepEqual(get('input[type="range"]::-webkit-slider-thumb', 'width'), ['28px']);
+  for (const f of jsFiles()) assert.doesNotMatch(read(f), /min-height:\s*3\dpx/, `${rel(f)} shrinks a target inline`);
+});
+
+test('HIG a11y: error toasts persist until dismissed, confirmations stay at least 5 s', async () => {
+  const { core } = await load();
+  assert.equal(typeof core.toastPolicy, 'function');
+  assert.deepEqual(core.toastPolicy(true), { role: 'alert', timeout: null, dismissible: true });
+  const info = core.toastPolicy(false);
+  assert.equal(info.role, 'status'); assert.equal(info.dismissible, false);
+  assert.ok(info.timeout >= 5000, `confirmations last ${info.timeout} ms`);
+  const html = read(path.join(PUBLIC, 'index.html'));
+  assert.match(html, /<div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toastMsg"><\/span><button type="button" class="icon-btn toast-x" id="toastClose" aria-label="Dismiss" hidden>/);
+  const app = read(path.join(PUBLIC, 'app.js'));
+  assert.match(app, /const errBefore = errorToastId\(\);[^\n]*\n\s*try \{ await fn\(el\.dataset, el\); clearErrorToast\(errBefore\); \}/, 'a successful action clears the earlier error');
+  const src = read(path.join(PUBLIC, 'js', 'core.js'));
+  for (const ev of ['pointerenter', 'focusin', 'pointerleave', 'focusout']) assert.match(src, new RegExp(`addEventListener\\('${ev}'`), `toast timer reacts to ${ev}`);
+});
+
+test('HIG a11y: Reduce Motion covers taps, switches and the hero glow', () => {
+  const rm = cssDecls(read(CSS_FILE)).filter((d) => d.ctx[0] === '@media (prefers-reduced-motion: reduce)');
+  const has = (sel, prop, value) => rm.some((d) => d.ctx[1] === sel && d.prop === prop && d.value === value);
+  assert.ok(has('.effect:active', 'transform', 'none'));
+  assert.ok(has('.effect, .switch, .switch::after, .hero .glow', 'transition', 'none'));
+  assert.ok(has('.hero.on .glow', 'animation', 'none'));
+  assert.ok(has('.sheet', 'animation', 'none'));
+});
+
+test('HIG a11y: status never relies on colour alone, and the sheet is modal', () => {
+  const html = read(path.join(PUBLIC, 'index.html'));
+  assert.match(html, /<span class="conn" id="conn" role="img" aria-label="Connecting"/);
+  const app = read(path.join(PUBLIC, 'app.js'));
+  assert.match(app, /setAttribute\('aria-label', on \? 'Connected' : 'Reconnecting'\)/);
+  const decls = cssDecls(read(CSS_FILE));
+  assert.ok(decls.some((d) => d.ctx.join() === '.conn' && d.prop === 'background' && d.value === 'transparent'), 'offline is a hollow ring');
+  const render = read(path.join(PUBLIC, 'js', 'render.js'));
+  assert.match(render, /app\.inert = !!s/, 'the page behind an open sheet is inert');
+  assert.match(render, /if \(back\?\.isConnected\) back\.focus/, 'closing returns focus to the opener');
 });

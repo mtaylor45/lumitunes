@@ -105,7 +105,7 @@ function sheetEffect() {
     <label class="field"><span>Name</span><input type="text" id="effName" value="${esc(e.name)}"></label>
     <div class="grid cols-2"><label class="field"><span>Colour 1</span><input type="color" id="effC1" value="${esc(e.colors[0])}" style="width:100%;height:44px;border:0;background:none"></label>
     <label class="field"><span>Colour 2</span><input type="color" id="effC2" value="${esc(e.colors[1])}" style="width:100%;height:44px;border:0;background:none"></label></div>
-    <div class="row between"><span>Show on Home</span><button class="switch" role="switch" id="effFav" aria-checked="${!!e.favorite}" data-act="flip"></button></div>
+    <div class="row between"><span id="effFavLabel">Show on Home</span><button class="switch" role="switch" id="effFav" aria-labelledby="effFavLabel" aria-checked="${!!e.favorite}" data-act="flip"></button></div>
     <button class="btn primary" data-act="saveEffect">Save</button></div>`;
 }
 

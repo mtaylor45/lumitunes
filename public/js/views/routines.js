@@ -17,7 +17,7 @@ function viewRoutines() {
   return `<div class="row between"><h2>Scenes</h2><button class="chip" data-act="editScene">${icon('plus')} New scene</button></div>
     <div class="grid auto">${S.scenes.map((s) => `<div class="tile"><span class="ico">${esc(s.icon || '✨')}</span>
       <div class="label">${esc(s.name)}</div><div class="sub">${s.actions.length} step${s.actions.length === 1 ? '' : 's'}</div>
-      <div class="row"><button class="btn primary" style="flex:1;min-height:36px" data-act="scene" data-id="${esc(s.id)}">Run</button><button class="icon-btn" data-act="editScene" data-id="${esc(s.id)}" aria-label="Edit ${esc(s.name)}">${icon('edit')}</button></div></div>`).join('')}</div>
+      <div class="row"><button class="btn primary grow" data-act="scene" data-id="${esc(s.id)}">Run</button><button class="icon-btn" data-act="editScene" data-id="${esc(s.id)}" aria-label="Edit ${esc(s.name)}">${icon('edit')}</button></div></div>`).join('')}</div>
     <div class="row between"><h2>Schedules</h2><button class="chip" data-act="editSchedule">${icon('plus')} New schedule</button></div>
     <div class="stack">${S.schedules.map((s) => `<div class="card row">
       <button class="grow" style="text-align:left" data-act="editSchedule" data-id="${esc(s.id)}"><div class="sched-time">${esc(s.time)}</div><div class="muted small">${esc(s.name)} · ${describeDays(s.days)}</div></button>
@@ -102,7 +102,7 @@ function sheetEditor() {
       <h2 style="margin-top:8px">Steps</h2>
       ${e.actions.map((a, i) => `<div class="action-row${MA_STEPS.includes(a.type) ? ' ma-step' : ''}"><select data-atype="${i}" aria-label="Step ${i + 1}">${typeChoices(a).map(([k, l]) => `<option value="${k}" ${a.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>${actionParams(a, i)}<button class="icon-btn" data-act="delAction" data-i="${i}" aria-label="Remove step">${icon('x')}</button></div>${stepTarget(a, i)}`).join('')}
       <button class="btn" data-act="addAction">${icon('plus')} Add step</button>
-      <div class="row"><button class="btn primary grow" data-act="saveEditor">Save</button>${e.id ? `<button class="btn danger" data-act="deleteEditor">${icon('trash')}</button>` : ''}</div>
+      <div class="row"><button class="btn primary grow" data-act="saveEditor">Save</button>${e.id ? `<button class="btn danger" data-act="deleteEditor" aria-label="Delete ${esc(e.name || (isSched ? 'schedule' : 'scene'))}">${icon('trash')}</button>` : ''}</div>
     </div>`;
 }
 

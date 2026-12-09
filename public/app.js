@@ -1,5 +1,5 @@
 // Lumitunes web UI — no build step, plain ES modules. Entry point: the only module that touches the DOM at load time.
-import { $, fmt, S, setState, ui, token, initToken, player, livePos, pct, route } from './js/core.js';
+import { $, fmt, S, setState, ui, token, initToken, player, livePos, pct, route, errorToastId, clearErrorToast } from './js/core.js';
 import { actions, forms, render, renderView, closeSheet, openSheet, trapFocus, syncMiniHeight } from './js/render.js';
 import './js/views/home.js';
 import './js/views/light.js';
@@ -21,8 +21,16 @@ function connect() {
     if (S.library.scannedAt !== prevLib) loadLibrary();
     render();
   };
-  ws.onopen = () => { $('#conn').className = 'conn on'; $('#conn').title = 'Connected'; showOffline(false); setOnline(true); };
-  ws.onclose = () => { $('#conn').className = 'conn'; $('#conn').title = 'Reconnecting…'; showOffline(true); setOnline(false); setTimeout(connect, 1500); };
+  ws.onopen = () => { setConn(true); showOffline(false); setOnline(true); };
+  ws.onclose = () => { setConn(false); showOffline(true); setOnline(false); setTimeout(connect, 1500); };
+}
+
+// The connection dot: filled green when connected, a hollow red ring when not, so it never relies on colour alone.
+function setConn(on) {
+  const c = $('#conn');
+  c.className = on ? 'conn on' : 'conn';
+  c.title = on ? 'Connected' : 'Reconnecting…';
+  c.setAttribute('aria-label', on ? 'Connected' : 'Reconnecting');
 }
 
 // The banner appears only after 3 seconds offline, so a quick reconnect does not flash it. One timer per outage:
@@ -65,7 +73,8 @@ document.addEventListener('click', async (ev) => {
   const fn = actions[el.dataset.act];
   if (!fn) return;
   ev.preventDefault();
-  try { await fn(el.dataset, el); } catch { /* toast already shown */ }
+  const errBefore = errorToastId(); // an error toast from an earlier action goes once something succeeds
+  try { await fn(el.dataset, el); clearErrorToast(errBefore); } catch { /* toast already shown */ }
 });
 
 document.addEventListener('keydown', (ev) => {
@@ -100,7 +109,8 @@ document.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   try {
     const fn = forms[f.dataset.form];
-    if (fn) await fn(f);
+    const errBefore = errorToastId();
+    if (fn) { await fn(f); clearErrorToast(errBefore); }
   } catch { /* toast shown */ }
 });
 
