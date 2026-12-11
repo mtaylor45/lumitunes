@@ -37,9 +37,13 @@ length, internet radio, DLNA library browsing and a real play queue.
 
 ```bash
 git clone https://github.com/mtaylor45/lumitunes.git && cd lumitunes
-# edit docker-compose.yml: point /music at your music folder and set TZ
+cp docker-compose.override.example.yml docker-compose.override.yml
+# edit docker-compose.override.yml: point /music at your music folder and set TZ
 docker compose up -d --build
 ```
+
+Keep your own settings in `docker-compose.override.yml`, not in `docker-compose.yml`. Docker Compose
+merges the two, git ignores the override, and updates can then pull new versions without touching it.
 
 Open `http://<server-ip>:8080` on your phone and use **Add to Home Screen** to install it.
 
@@ -60,7 +64,9 @@ scripts/update.sh --check    # only say whether an update is available
 scripts/update.sh --force    # rebuild and restart anyway
 ```
 
-It refuses to run if the checkout has local changes or isn't on `main`. The show keeps running while the
+It refuses to run if the checkout has local changes or isn't on `main`. If you edited
+`docker-compose.yml`, move those settings into `docker-compose.override.yml` and run
+`git checkout docker-compose.yml`. The show keeps running while the
 image builds. Only the restart at the end interrupts it, usually for a few seconds. If the build fails,
 the old container keeps running.
 

@@ -88,7 +88,13 @@ step preflight "Checking the checkout and Docker"
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "$REPO_DIR is not a git checkout."
 current_branch="$(git symbolic-ref --quiet --short HEAD || true)"
 [ "$current_branch" = "$BRANCH" ] || fail "The checkout is on \"${current_branch:-a detached HEAD}\", not \"$BRANCH\". Switch it with: git checkout $BRANCH"
-git diff --quiet HEAD -- || fail "The checkout has local changes to tracked files. Commit or stash them first (git status shows them)."
+if ! git diff --quiet HEAD --; then
+  changed="$(git diff --name-only HEAD -- | tr '\n' ' ' | sed 's/ $//')"
+  case " $changed " in
+    *" docker-compose.yml "*) fail "docker-compose.yml has local edits, which would block every update. Move your settings (music folder, TZ, token) into docker-compose.override.yml (see docker-compose.override.example.yml), then undo the edits: git checkout docker-compose.yml" ;;
+    *) fail "The checkout has local changes to: $changed. Commit or stash them first (git status shows them)." ;;
+  esac
+fi
 if docker compose version >/dev/null 2>&1; then COMPOSE=(docker compose)
 elif command -v docker-compose >/dev/null 2>&1; then COMPOSE=(docker-compose)
 else fail "Docker Compose was not found."

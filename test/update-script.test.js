@@ -145,15 +145,36 @@ test('update.sh refuses local changes and a different branch, before touching an
   assert.equal(r.status, 1, out(r));
   assert.equal(s.status().state, 'failed');
   assert.equal(s.status().step, 'preflight');
-  assert.match(s.status().message, /local changes/);
+  assert.match(s.status().message, /docker-compose\.yml has local edits/);
+  assert.match(s.status().message, /docker-compose\.override\.yml/, 'says where personal settings belong');
   assert.equal(git(s.clone, 'rev-parse', 'HEAD'), s.first);
   assert.equal(s.calls().some((c) => /compose build/.test(c)), false);
 
   git(s.clone, 'checkout', '-q', '--', 'docker-compose.yml');
+  fs.writeFileSync(path.join(s.clone, '.gitignore'), 'data/\nmine/\n');
+  const o = s.run();
+  assert.equal(o.status, 1, out(o));
+  assert.match(s.status().message, /local changes to: \.gitignore\./);
+  assert.doesNotMatch(s.status().message, /override/);
+  assert.equal(git(s.clone, 'rev-parse', 'HEAD'), s.first);
+
+  git(s.clone, 'checkout', '-q', '--', '.gitignore');
   git(s.clone, 'checkout', '-q', '-b', 'mine');
   const b = s.run();
   assert.equal(b.status, 1, out(b));
   assert.match(s.status().message, /on "mine", not "main"/);
+});
+
+test('update.sh updates with personal settings in an untracked docker-compose.override.yml', { skip }, (t) => {
+  const s = setup(t);
+  const next = s.pushCommit('second');
+  const override = path.join(s.clone, 'docker-compose.override.yml');
+  fs.writeFileSync(override, 'services:\n  lumitunes:\n    environment:\n      - TZ=Europe/London\n');
+  const r = s.run();
+  assert.equal(r.status, 0, out(r));
+  assert.equal(s.status().state, 'done');
+  assert.equal(git(s.clone, 'rev-parse', 'HEAD'), next);
+  assert.equal(fs.readFileSync(override, 'utf8').includes('Europe/London'), true, 'the override is left alone');
 });
 
 test('update.sh: a failed build leaves the old container running and says so', { skip }, (t) => {
