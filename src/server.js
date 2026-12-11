@@ -9,6 +9,7 @@ import { Hub } from './hub.js';
 import * as music from './ma/music.js';
 import { RateLimiter } from './ratelimit.js';
 import { ApiError } from './api-error.js';
+import { Updates, serverTime } from './updates.js';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const STATIC_TYPES = {
@@ -49,8 +50,9 @@ function serveStatic(req, res, pathname) {
 /**
  * Route table. A handler is `(params, body, query, { ip })`; `ip` is the socket's remoteAddress (never X-Forwarded-For).
  * `limiter` (optional) guards the Music Assistant search and queue/play routes; a refused request is a 429 RATE_LIMITED.
+ * `updates` (optional) is the Updates instance behind /api/about; without it those routes are 404.
  */
-export function buildRoutes(hub, limiter = null) {
+export function buildRoutes(hub, limiter = null, updates = null) {
   const { store, library } = hub;
   const limit = (bucket, ip) => {
     const r = limiter?.take(bucket, ip);
@@ -96,7 +98,15 @@ export function buildRoutes(hub, limiter = null) {
   }
   return {
     'GET /api/state': () => hub.state(),
-    'GET /api/health': () => ({ ok: true }),
+    // The server clock is what schedules run on (TZ sets it). See src/updates.js serverTime().
+    'GET /api/health': () => ({ ok: true, ...serverTime() }),
+
+    // Version, update check and the hand-off to the host update helper (scripts/update.sh).
+    ...(updates ? {
+      'GET /api/about': () => updates.info(),
+      'GET /api/about/updates': (_, __, q) => updates.check({ force: q.get('force') === '1' }),
+      'POST /api/about/update': (_, __, ___, { ip }) => updates.requestUpdate({ ip }),
+    } : {}),
 
     // Light & device: v0.1 routes act on the default unit, /api/devices/:deviceId/... on the named one.
     ...lightRoutes('/api', () => hub.defaultUnit),
@@ -212,13 +222,15 @@ function compile(routes) {
 /**
  * @param {object} [opts]
  * @param {object} [opts.rateLimits] overrides for the search and queuePlay buckets; `null` disables a bucket (tests)
+ * @param {object} [opts.updates] options for the Updates instance (tests inject fetch, apiBase, commit)
  */
-export async function createServer({ port = 8080, dataDir = './data', musicDir = './music', hubOptions = {}, rateLimits } = {}) {
+export async function createServer({ port = 8080, dataDir = './data', musicDir = './music', hubOptions = {}, rateLimits, updates: updateOpts = {} } = {}) {
   const store = new Store(dataDir); // throws StoreError before anything listens; the file is left untouched
   const library = new Library(musicDir);
   const hub = new Hub({ store, library, port, ...hubOptions });
   const limiter = new RateLimiter({ limits: rateLimits });
-  const routes = compile(buildRoutes(hub, limiter));
+  const updates = new Updates({ dataDir, ...updateOpts });
+  const routes = compile(buildRoutes(hub, limiter, updates));
   const token = process.env.LUMITUNES_TOKEN || process.env.LUMITUNE_TOKEN || '';
 
   const server = http.createServer(async (req, res) => {
@@ -247,7 +259,7 @@ export async function createServer({ port = 8080, dataDir = './data', musicDir =
       throw new HttpError(404, 'not found');
     } catch (e) {
       const status = e.status || (e instanceof RangeError ? 400 : 500);
-      const code = typeof e.code === 'string' && /^((MA|PROP|PROFILE|LAYOUT|PACK)_[A-Z_]+|RATE_LIMITED)$/.test(e.code) ? e.code
+      const code = typeof e.code === 'string' && /^((MA|PROP|PROFILE|LAYOUT|PACK|UPDATE|UPDATER)_[A-Z_]+|RATE_LIMITED)$/.test(e.code) ? e.code
         : ({ 400: 'BAD_REQUEST', 401: 'UNAUTHORIZED', 404: 'NOT_FOUND', 409: 'CONFLICT', 413: 'TOO_LARGE' }[status] ?? (status >= 500 ? 'INTERNAL' : 'BAD_REQUEST'));
       if (!res.headersSent) {
         if (e.retryAfter != null) res.setHeader('Retry-After', String(e.retryAfter));
@@ -271,7 +283,7 @@ export async function createServer({ port = 8080, dataDir = './data', musicDir =
   hub.httpPort = server.address().port;
   hub.start();
   return {
-    hub, server, port: server.address().port,
+    hub, updates, server, port: server.address().port,
     async close() {
       hub.dispose(); // also stops hub.ma
       limiter.dispose();

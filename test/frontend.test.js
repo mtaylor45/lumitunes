@@ -315,8 +315,8 @@ function shellList() {
   return [...m[1].matchAll(/(['"])(.*?)\1/g)].map((x) => x[2]);
 }
 
-test('sw.js uses cache lumitunes-v4 (S04 bumps it for ma-music.js)', () => {
-  assert.match(read(path.join(PUBLIC, 'sw.js')), /const\s+CACHE\s*=\s*['"]lumitunes-v4['"]/);
+test('sw.js uses cache lumitunes-v5 (S04 bumped it for ma-music.js, About for about.js)', () => {
+  assert.match(read(path.join(PUBLIC, 'sw.js')), /const\s+CACHE\s*=\s*['"]lumitunes-v5['"]/);
 });
 
 test('sw.js SHELL lists /js/views/ma.js (S03 A14)', () => {
@@ -1326,4 +1326,161 @@ test('HIG icons: an opaque 180px apple-touch-icon, and opaque 192/512 icons', ()
   assert.equal(png('icon-192.png').colorType, 2);
   assert.equal(png('icon-512.png').colorType, 2);
   assert.match(read(path.join(PUBLIC, 'manifest.webmanifest')), /"purpose": "maskable"/, 'the maskable icon stays');
+});
+
+// ---------------------------------------------------------------------------------------------
+// About page and the Settings clock (version, update check, Update button). State is set through the about.js test
+// hooks; the views must never print undefined/NaN, must escape GitHub data, and must only offer Update when the host
+// helper is installed.
+const SHA_A = 'a'.repeat(40);
+const SHA_B = 'b'.repeat(40);
+const aboutInfo = (over = {}) => ({
+  version: '0.1.0', commit: SHA_A, builtAt: '2026-12-10T08:00:00.000Z', repo: 'mtaylor45/lumitunes', branch: 'main',
+  repoUrl: 'https://github.com/mtaylor45/lumitunes', checkEnabled: true,
+  server: { time: '2026-12-11T06:22:21.000Z', localTime: '2026-12-11T01:22:21', timeZone: 'America/New_York', utcOffset: '-05:00' },
+  updater: { installed: true, request: null, status: null }, ...over,
+});
+const aboutCheck = (over = {}) => ({
+  enabled: true, checkedAt: '2026-12-11T06:20:00.000Z', current: SHA_A, branch: 'main', repo: 'mtaylor45/lumitunes', status: 'ahead', behindBy: 7, updateAvailable: true,
+  latest: { sha: SHA_B, message: 'Latest', date: '2026-12-10T12:00:00.000Z' },
+  commits: Array.from({ length: 7 }, (_, i) => ({ sha: SHA_B, message: i === 0 ? 'Fix <img src=x onerror=alert(1)>' : `Change ${i}`, date: '2026-12-10T12:00:00.000Z' })), ...over,
+});
+
+async function aboutEnv() {
+  const { core, renderMod, viewMods } = await load();
+  const about = viewMods['js/views/about.js'];
+  assert.ok(about && !about.loadError, `views/about.js: ${about?.loadError?.message}`);
+  core.setState(singleUnitState(maFixture({})));
+  globalThis.location.hash = '#about';
+  const html = (over) => { about._resetAbout(over); return renderMod.viewHtml('about'); };
+  return { core, renderMod, about, html };
+}
+const clean = (html, what) => assert.doesNotMatch(html, /undefined|\[object Object\]|NaN/, `${what}: unrendered value`);
+
+test('About: version, build link and server time; update available lists 5 changes, escaped, with the Update button', async () => {
+  const { about, html } = await aboutEnv();
+  about._takeClock(aboutInfo().server);
+  const h = html({ info: aboutInfo(), check: aboutCheck() });
+  clean(h, 'update available');
+  assert.match(h, /0\.1\.0/);
+  assert.match(h, /href="https:\/\/github\.com\/mtaylor45\/lumitunes\/commit\/a{40}"/);
+  assert.match(h, /<code>aaaaaaa<\/code>/);
+  assert.match(h, /data-live="clock"/);
+  assert.match(h, /America\/New_York/);
+  assert.match(h, /7 updates are available/);
+  assert.equal((h.match(/<li>/g) ?? []).length, 5, 'the five newest changes');
+  assert.match(h, /…and 2 more/);
+  assert.match(h, /Fix &lt;img src=x onerror=alert\(1\)&gt;/, 'commit messages are escaped');
+  assert.doesNotMatch(h, /<img src=x/);
+  assert.equal((h.match(/data-act="confirmUpdate"/g) ?? []).length, 1);
+  assert.match(h, /data-act="checkUpdates"/);
+});
+
+test('About: without the host helper there is no Update button, only the install command', async () => {
+  const { html } = await aboutEnv();
+  const h = html({ info: aboutInfo({ updater: { installed: false, request: null, status: null } }), check: aboutCheck() });
+  clean(h, 'no helper');
+  assert.doesNotMatch(h, /data-act="confirmUpdate"/);
+  assert.match(h, /sudo scripts\/install-updater\.sh/);
+  assert.match(h, /scripts\/update\.sh/);
+});
+
+test('About: up to date, newer than main, unknown build, check off, check error, loading', async () => {
+  const { html } = await aboutEnv();
+  const up = html({ info: aboutInfo(), check: aboutCheck({ status: 'identical', behindBy: 0, updateAvailable: false, commits: [] }) });
+  clean(up, 'up to date');
+  assert.match(up, /Lumitunes is up to date/);
+  assert.doesNotMatch(up, /data-act="confirmUpdate"/);
+  assert.match(html({ info: aboutInfo(), check: aboutCheck({ status: 'behind', behindBy: 0, updateAvailable: false, commits: [] }) }), /newer than main/);
+  const unknown = html({ info: aboutInfo({ commit: null, builtAt: null }), check: aboutCheck({ status: 'unknown', behindBy: null, updateAvailable: null, commits: [], current: null }) });
+  clean(unknown, 'unknown build');
+  assert.match(unknown, /Can't tell if an update is available/);
+  assert.match(unknown, /Unknown/);
+  assert.match(unknown, /data-act="confirmUpdate"/, 'an unknown build can still be updated through the helper');
+  assert.match(html({ info: aboutInfo({ checkEnabled: false }) }), /LUMITUNES_UPDATE_CHECK=off/);
+  const err = html({ info: aboutInfo(), checkError: 'GitHub is limiting update checks from this network. Try again in an hour.' });
+  assert.match(err, /role="alert"[^>]*>GitHub is limiting/);
+  const loading = html({ info: null, loading: true });
+  clean(loading, 'loading');
+  assert.match(loading, /Loading…/);
+  assert.match(html({ info: null, loadError: "Can't reach Lumitunes. Check your connection." }), /data-act="reloadAbout"/);
+});
+
+test('About: a running update shows progress and no buttons; a stuck request says what to check; a failed run shows its log', async () => {
+  const { html } = await aboutEnv();
+  const running = html({ info: aboutInfo({ updater: { installed: true, request: null, status: { state: 'running', step: 'build', message: 'Building the new image', startedAt: new Date().toISOString(), log: [] } } }), check: aboutCheck() });
+  clean(running, 'running');
+  assert.match(running, /Building the new image/);
+  assert.match(running, /reloads by itself/);
+  assert.doesNotMatch(running, /data-act="(confirmUpdate|checkUpdates)"/);
+  const stuck = html({ info: aboutInfo({ updater: { installed: true, request: { requestedAt: '2026-12-11T06:00:00.000Z', stuck: true }, status: { state: 'running', step: 'start', message: 'Waiting', startedAt: new Date().toISOString(), log: [] } } }) });
+  assert.match(stuck, /systemctl status lumitunes-update\.path/);
+  const failed = html({ info: aboutInfo({ updater: { installed: true, request: null, status: { state: 'failed', step: 'build', message: 'The image build failed. <b>x</b>', finishedAt: '2026-12-11T06:10:00.000Z', log: ['ERROR: <script>'] } } }), check: aboutCheck() });
+  clean(failed, 'failed');
+  assert.match(failed, /The last update failed/);
+  assert.match(failed, /The image build failed\. &lt;b&gt;x&lt;\/b&gt;/);
+  assert.match(failed, /ERROR: &lt;script&gt;/);
+  assert.match(failed, /data-act="confirmUpdate"/, 'retry is possible after a failure');
+});
+
+test('About: the confirm sheet names the change count and warns about the restart', async () => {
+  const { renderMod, about } = await aboutEnv();
+  about._resetAbout({ info: aboutInfo(), check: aboutCheck() });
+  const sh = renderMod.sheetHtml({ type: 'confirmUpdate' });
+  clean(sh, 'sheet');
+  assert.match(sh, /<h3>Update Lumitunes\?<\/h3>/);
+  assert.match(sh, /7 new changes/);
+  assert.match(sh, /stop for a few seconds/);
+  assert.match(sh, /data-act="startUpdate"/);
+  assert.match(sh, /data-act="closeSheet"/);
+  about._resetAbout({ info: aboutInfo(), check: aboutCheck({ status: 'unknown', updateAvailable: null, behindBy: null, commits: [] }) });
+  assert.match(renderMod.sheetHtml({ type: 'confirmUpdate' }), /the latest version/);
+});
+
+test('Settings: a Clock card with the server zone, a UTC warning, and an About row instead of the old About card', async () => {
+  const { about, renderMod } = await aboutEnv();
+  globalThis.location.hash = '#settings';
+  about._takeClock(aboutInfo().server);
+  const h = renderMod.viewHtml('settings');
+  clean(h, 'settings');
+  assert.match(h, /<h2>Clock<\/h2>/);
+  assert.match(h, /Schedules run on this clock/);
+  assert.match(h, /<b>America\/New_York<\/b> \(UTC−05:00\)/);
+  assert.match(h, /data-live="clock">\d\d:\d\d:\d\d</);
+  assert.doesNotMatch(h, /server is on UTC/);
+  assert.match(h, /href="#about"/);
+  assert.equal((h.match(/Protocol notes/g) ?? []).length, 0, 'the About card moved to the About page');
+  about._takeClock({ time: '2026-12-11T06:22:21.000Z', localTime: '2026-12-11T06:22:21', timeZone: 'Etc/UTC', utcOffset: '+00:00' });
+  assert.match(renderMod.viewHtml('settings'), /server is on UTC/);
+});
+
+test('About: serverClock shows the server wall time from its offset, not the phone zone', async () => {
+  const { about } = await aboutEnv();
+  about._takeClock({ time: new Date(Date.now()).toISOString(), localTime: '', timeZone: 'Asia/Kolkata', utcOffset: '+05:30' });
+  const now = Date.parse('2026-12-11T06:22:21Z');
+  // skew is ~0, so the server clock is UTC + 5:30 at `now`.
+  assert.match(about.serverClock(now), /^11:52:2[0-2]$/);
+  about._takeClock({ time: new Date(Date.now()).toISOString(), localTime: '', timeZone: 'America/New_York', utcOffset: '-05:00' });
+  assert.match(about.serverClock(now), /^01:22:2[0-2]$/);
+});
+
+test('Nav: About is a sidebar entry hidden from the phone tab bar; Settings stays lit on About for phones', async () => {
+  const { renderMod } = await load();
+  const nav = { innerHTML: '' };
+  stubGlobal('document', { querySelector: (s) => (s === '#nav' ? nav : null) });
+  try {
+    globalThis.location.hash = '#about';
+    renderMod.renderNav();
+    assert.match(nav.innerHTML, /<a href="#about" class="wide-only" aria-current="page">/);
+    assert.match(nav.innerHTML, /<a href="#settings" class="sub-current" >/);
+    globalThis.location.hash = '#settings';
+    renderMod.renderNav();
+    assert.match(nav.innerHTML, /<a href="#settings" aria-current="page">/);
+    assert.match(nav.innerHTML, /<a href="#about" class="wide-only" >/);
+    const css = read(path.join(PUBLIC, 'app.css'));
+    const hide = css.indexOf('.nav a.wide-only { display: none; }');
+    const show = css.search(/@media \(min-width: 900px\) \{\s*\.nav a\.wide-only \{ display: flex; \}/);
+    assert.ok(hide >= 0 && show >= 0, 'both rules exist');
+    assert.ok(show > hide, 'the wide-screen rule comes after the phone rule (same specificity: source order decides)');
+  } finally { delete globalThis.document; }
 });

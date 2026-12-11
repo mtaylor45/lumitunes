@@ -43,8 +43,38 @@ docker compose up -d --build
 
 Open `http://<server-ip>:8080` on your phone and use **Add to Home Screen** to install it.
 
-Prefer a prebuilt image? Replace `build: .` in `docker-compose.yml` with
-`image: ghcr.io/mtaylor45/lumitunes:latest` (published for each release tag).
+Prefer a prebuilt image? Replace the `build:` block in `docker-compose.yml` with
+`image: ghcr.io/mtaylor45/lumitunes:latest` (published for each release tag). The update helper below
+only works with the `build:` setup, because it rebuilds from this checkout.
+
+### Updating
+
+**About** (in the sidebar on a computer, or **Settings → About Lumitunes** on a phone) shows the running
+version and build, and checks GitHub for new commits on `main`.
+
+To update from the terminal, run this in the checkout:
+
+```bash
+scripts/update.sh            # pull, rebuild, restart (does nothing if already up to date)
+scripts/update.sh --check    # only say whether an update is available
+scripts/update.sh --force    # rebuild and restart anyway
+```
+
+It refuses to run if the checkout has local changes or isn't on `main`. The show keeps running while the
+image builds. Only the restart at the end interrupts it, usually for a few seconds. If the build fails,
+the old container keeps running.
+
+To get an **Update** button on the About page, install the update helper once on the host (Linux
+with systemd; your user must be in the `docker` group):
+
+```bash
+sudo scripts/install-updater.sh              # sudo scripts/install-updater.sh --uninstall to remove it
+```
+
+The container gets no Docker access. The button only writes `data/update-request.json`, and a systemd
+unit on the host runs `scripts/update.sh` when that file appears. Progress shows on the About page; the
+full output is in `data/update.log`. Anyone who can open the web UI can press Update (see
+[SECURITY.md](SECURITY.md)).
 
 ### Networking: please read
 
@@ -187,8 +217,11 @@ See [docs/PACKS.md](docs/PACKS.md) for the format and the import steps.
 | `PORT` | `8080` | HTTP port |
 | `DATA_DIR` | `/data` | settings, scenes, schedules (`lumitunes.json`) |
 | `MUSIC_DIR` | `/music` | music library (mp3, m4a, flac, wav, ogg, …) |
-| `TZ` | UTC | time zone for schedules |
+| `TZ` | UTC | time zone for schedules. **Settings → Clock** shows the server time and zone the schedules use; `GET /api/health` returns them too |
 | `LUMITUNES_TOKEN` | *(none)* | if set, the API needs `Authorization: Bearer <token>`; open the UI once with `?token=<token>` |
+| `LUMITUNES_UPDATE_CHECK` | on | `off` stops About from asking GitHub whether an update is available |
+| `LUMITUNES_UPDATE_REPO` | `mtaylor45/lumitunes` | the GitHub repository that About compares this build with (for forks) |
+| `LUMITUNES_UPDATE_BRANCH` | `main` | the branch it compares with (`scripts/update.sh` reads the same variable) |
 
 Everything else (device IP/ports, socket names, effect names and colours) is set in the UI.
 
@@ -207,6 +240,10 @@ All endpoints are JSON. `GET /api/state` returns everything; `ws://host/ws` push
 state whenever it changes.
 
 ```
+GET  /api/health             {ok, time, localTime, timeZone, utcOffset}   (the clock schedules run on)
+GET  /api/about              version, build commit, server clock, update helper state
+GET  /api/about/updates      compare with GitHub (?force=1 skips the 10-minute cache)
+POST /api/about/update       ask the host update helper to update (409 UPDATER_MISSING / UPDATE_RUNNING)
 POST /api/light/power        {"on": true}
 POST /api/light/effect       {"n": 1..10}
 POST /api/light/next-effect

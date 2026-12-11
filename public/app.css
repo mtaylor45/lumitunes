@@ -327,6 +327,25 @@ input[type="text"], input[type="url"], input[type="password"], input[type="numbe
 .ma-dot.busy { background: none; border: 2px solid var(--muted); border-top-color: transparent; width: 14px; height: 14px; animation: ma-spin 1s linear infinite; }
 @keyframes ma-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ma-dot.busy { animation: none; border-top-color: var(--muted); } .ma-track, .ma-track::after { transition: none; } }
+
+/* About: update progress, the change list and the live server clock. */
+.spinner { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--muted); border-top-color: transparent; animation: ma-spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-top-color: var(--muted); } }
+.changes { margin: 0; padding-inline-start: 20px; display: grid; gap: 6px; }
+.tabular { font-variant-numeric: tabular-nums; }
+.link-row { color: inherit; text-decoration: none; min-height: 44px; }
+.link-row svg { width: 22px; height: 22px; color: var(--muted); flex: none; }
+/* About lives in the sidebar on wide screens. Phones keep five tabs (HIG) and reach it from Settings, whose tab
+   stays lit while About is open. */
+.nav a.wide-only { display: none; }
+.nav a.sub-current { color: var(--text); }
+.nav a.sub-current svg { color: var(--c1); }
+/* Must follow the rules above: same specificity, so source order decides. */
+@media (min-width: 900px) {
+  .nav a.wide-only { display: flex; }
+  .nav a.sub-current { color: var(--muted); }
+  .nav a.sub-current svg { color: inherit; }
+}
 .ma-ok { color: var(--ok); font-weight: 600; margin: 0; }
 .ma-danger { color: var(--danger); font-weight: 600; margin: 0; }
 .ma-actions { gap: 8px; }
