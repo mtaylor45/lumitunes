@@ -27,10 +27,18 @@ export function applyTheme() {
   document.documentElement.style.setProperty('--c2', c2);
 }
 
-export const NAV = [['home', 'Home', 'home'], ['light', 'Light', 'bulb'], ['music', 'Music', 'music'], ['routines', 'Routines', 'clock'], ['settings', 'Settings', 'gear']];
+export const NAV = [['home', 'Home', 'home'], ['light', 'Light', 'bulb'], ['music', 'Music', 'music'], ['routines', 'Routines', 'clock'], ['settings', 'Settings', 'gear'], ['about', 'About', 'info']];
+// Pages that sit under a tab on phones: the tab bar keeps five tabs (HIG), so About is a sidebar entry on wide screens
+// and a row in Settings on phones, where the Settings tab stays lit while it is open.
+const WIDE_ONLY = new Set(['about']);
+const PARENT = { about: 'settings' };
 
 export function renderNav() {
-  $('#nav').innerHTML = NAV.map(([id, label, ic]) => `<a href="#${id}" ${route() === id ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`).join('');
+  const r = route();
+  $('#nav').innerHTML = NAV.map(([id, label, ic]) => {
+    const cls = [WIDE_ONLY.has(id) ? 'wide-only' : '', PARENT[r] === id ? 'sub-current' : ''].filter(Boolean).join(' ');
+    return `<a href="#${id}"${cls ? ` class="${cls}"` : ''} ${r === id ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`;
+  }).join('');
 }
 
 // ------------------------------------------------------------------ sheets

@@ -5,6 +5,7 @@ import { registerView, registerActions, registerForm } from '../render.js';
 import { multi } from '../target.js';
 import { devicesCard } from './devices.js';
 import { maCard, maInput, maMapChange } from './ma.js';
+import { clockCard } from './about.js';
 
 function deviceCard(d) {
   return `<h2>Device</h2>
@@ -35,6 +36,7 @@ function viewSettings() {
       <button class="btn" data-act="sheet" data-sheet="output">${icon('speaker')} Speakers &amp; outputs</button>
     </div>
     ${maCard()}
+    ${clockCard()}
     <h2>Advanced</h2>
     <div class="card stack">
       <div class="row between"><span>Show GPIO controls</span><button class="switch" role="switch" aria-checked="${S.showGpio}" data-act="showGpio" aria-label="Show GPIO"></button></div>
@@ -43,7 +45,7 @@ function viewSettings() {
       <div class="log" aria-label="Device traffic">${S.traffic.slice().reverse().map((l) => `<div class="${l.dir}">${new Date(l.t).toLocaleTimeString()} ${l.dir === 'tx' ? '→' : '←'} ${esc(l.text)}</div>`).join('') || '<span class="muted">No traffic yet</span>'}</div>
     </div>
     <h2>About</h2>
-    <div class="card"><p style="margin:0">Lumitunes is open-source software for Sylvania LiteTunes. It isn't affiliated with Sylvania or Macnie. <a href="/PROTOCOL.md" style="color:var(--c1)">Protocol notes</a></p></div>`;
+    <a class="card row between link-row" href="#about"><span><span class="semibold">About Lumitunes</span><br><span class="muted small">Version, updates, source code</span></span>${icon('info')}</a>`;
 }
 
 // Delegated change handler, called from app.js.

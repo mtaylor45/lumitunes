@@ -1,6 +1,10 @@
 services:
   lumitunes:
-    build: .
+    build:
+      context: .
+      args:                          # scripts/update.sh sets these; About shows the build they name
+        GIT_COMMIT: ${GIT_COMMIT:-}
+        BUILT_AT: ${BUILT_AT:-}
     image: lumitunes:latest
     container_name: lumitunes
     # Host networking is required: SSDP/DLNA discovery uses multicast, and the speaker
@@ -10,6 +14,7 @@ services:
     environment:
       - PORT=8080
       - TZ=America/New_York          # schedules run in this time zone
+      # - LUMITUNES_UPDATE_CHECK=off  # About: don't ask GitHub whether an update is available
       # - LUMITUNES_TOKEN=change-me   # optional: require ?token=… / Bearer token for the API
     volumes:
       - ./data:/data                 # settings, scenes, schedules

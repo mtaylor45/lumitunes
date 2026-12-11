@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added (About and updates)
+
+- An **About** page: version, build commit and date, and the server clock. It checks GitHub for new
+  commits on `main` (cached for 10 minutes; `LUMITUNES_UPDATE_CHECK=off` turns this off).
+- `scripts/update.sh` pulls, rebuilds and restarts Lumitunes in one step. It refuses local changes,
+  waits for the new container to answer and records progress in `data/update-status.json`.
+- An **Update** button on the About page, with confirmation. It needs the host helper, installed once with
+  `sudo scripts/install-updater.sh`. The container still gets no Docker access.
+- **Settings → Clock**: the server time and time zone that schedules run on, with a warning when the
+  server is on UTC or the phone is in another zone. `GET /api/health` now returns the same clock.
+
+### Fixed
+
+- The Docker healthcheck failed with `LUMITUNES_TOKEN` set (the API answered 401). It now sends the
+  token.
+
 ### Changed
 
 - Apple HIG pass for the web app (see `docs/HIG_CHANGES.md`).

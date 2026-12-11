@@ -22,6 +22,13 @@ ENV NODE_ENV=production PORT=8080 DATA_DIR=/data MUSIC_DIR=/music
 VOLUME ["/data", "/music"]
 EXPOSE 8080
 USER node
-HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:${PORT}/api/health || exit 1
+# The token header matters only when LUMITUNES_TOKEN is set (the API then answers 401 without it).
+HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- --header "Authorization: Bearer ${LUMITUNES_TOKEN:-}" http://127.0.0.1:${PORT}/api/health || exit 1
+# The commit this image was built from, for About > version and the update check. scripts/update.sh passes both;
+# a plain `docker compose build` leaves them empty and About shows "unknown build". Last, so they don't bust the cache.
+ARG GIT_COMMIT=""
+ARG BUILT_AT=""
+ENV LUMITUNES_COMMIT=${GIT_COMMIT} LUMITUNES_BUILT_AT=${BUILT_AT}
+LABEL org.opencontainers.image.revision=${GIT_COMMIT} org.opencontainers.image.source="https://github.com/mtaylor45/lumitunes"
 ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["node", "src/server.js"]

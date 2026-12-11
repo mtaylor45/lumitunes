@@ -7,6 +7,7 @@ import { loadLibrary, handleInput as musicInput, handleChange as musicChange } f
 import { handleInput as routinesInput, handleChange as routinesChange } from './js/views/routines.js';
 import { handleChange as settingsChange, handleInput as settingsInput } from './js/views/settings.js';
 import { tickMa } from './js/views/ma.js';
+import { tickClock } from './js/views/about.js';
 import { handleField, handleBlur, handleToggle } from './js/views/devices.js';
 
 initToken();
@@ -56,6 +57,7 @@ function setOnline(on) {
 setInterval(() => {
   if (!S) return;
   tickMa();
+  tickClock();
   const p = player();
   if (p.status !== 'playing' || ui.interacting) return;
   const pos = livePos();
