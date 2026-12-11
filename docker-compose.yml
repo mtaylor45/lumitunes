@@ -1,3 +1,6 @@
+# Don't edit this file for your own settings: put them in docker-compose.override.yml (start from
+# docker-compose.override.example.yml). Docker Compose reads both, and an edit here would block
+# scripts/update.sh and the Update button.
 services:
   lumitunes:
     build:
@@ -18,7 +21,7 @@ services:
       # - LUMITUNES_TOKEN=change-me   # optional: require ?token=… / Bearer token for the API
     volumes:
       - ./data:/data                 # settings, scenes, schedules
-      - /path/to/your/music:/music:ro
+      - ./music:/music:ro            # point /music at your music folder in docker-compose.override.yml
 
   # Optional: a real Music Assistant (MA) server. Lumitunes runs without it. Uncomment this block
   # only if you want to link a LiteTunes unit to an MA player (Settings > Music Assistant).

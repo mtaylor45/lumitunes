@@ -19,6 +19,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Personal settings had to be edited into `docker-compose.yml`, which then blocked every update. They now
+  go in `docker-compose.override.yml` (git-ignored; start from `docker-compose.override.example.yml`),
+  and `update.sh` says so when it finds edits in `docker-compose.yml`.
 - The Docker healthcheck failed with `LUMITUNES_TOKEN` set (the API answered 401). It now sends the
   token.
 

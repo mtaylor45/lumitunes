@@ -19,3 +19,6 @@ launch.ps1
 jadx*/
 decompiled/
 ma-data/
+
+# Your own Compose settings (see docker-compose.override.example.yml)
+docker-compose.override.yml

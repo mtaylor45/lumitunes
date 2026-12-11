@@ -1,0 +1,22 @@
+# Your own settings for this server. Copy this file to docker-compose.override.yml and edit that copy:
+#   cp docker-compose.override.example.yml docker-compose.override.yml
+# Docker Compose merges it over docker-compose.yml automatically. git ignores it, so scripts/update.sh
+# and the Update button can pull new versions without touching your settings.
+# Check the merged result with: docker compose config
+services:
+  lumitunes:
+    environment:
+      - TZ=America/New_York            # schedules run in this time zone
+      # - LUMITUNES_TOKEN=change-me    # require a token for the API
+      # - LUMITUNES_UPDATE_CHECK=off   # don't ask GitHub whether an update is available
+    volumes:
+      - /path/to/your/music:/music:ro  # replaces the ./music default (same /music target)
+
+  # Your own extra services go here too, for example Music Assistant:
+  # music-assistant:
+  #   image: ghcr.io/music-assistant/server:latest
+  #   container_name: music-assistant
+  #   network_mode: host
+  #   restart: unless-stopped
+  #   volumes:
+  #     - ./ma-data:/data
