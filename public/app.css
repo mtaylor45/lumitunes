@@ -1,464 +1,390 @@
-/* ============================================================ tokens
-   The only place literal colours and font sizes live (plus the media-query overrides below). */
+/* Lumitunes app layer. Loads after lightwright.css and uses only its tokens: no raw colours here, so the night and
+   day themes, Increase Contrast and the Solid glass setting all come from one place. Effect colours appear only on
+   the stage (hero strip, effect art, logo), set from JS as --fx1/--fx2 or as inline gradients. See docs/LIQUID_GLASS.md. */
+
+/* ============================================================ foundations */
 :root {
-  /* colour: surfaces and text */
-  --bg: #0d0f14;
-  --surface: #161922;
-  --surface-2: #1e222d;
-  --surface-3: #282d3a;
-  --line: #2b3040;
-  --line-strong: #6b7490;
-  --text: #f2f4f8;
-  --muted: #9aa3b5;
-  /* colour: brand and meaning. --c1 means "on / active"; --accent is focus and interaction. */
-  --c1: #fea022;
-  --c2: #f29443;
-  --accent: #8b7bff;
-  --ok: #3ddc97;
-  --danger: #ff5d73;
-  /* colour: ink on fills, knobs, scrims */
-  --on-text: #111;      /* text on --text fills (primary buttons, active chips, toasts) */
-  --knob: #fff;         /* switch and range thumbs, "Playing" badge */
-  --scrim: #000;        /* shadows, backdrops, the label plate on effect tiles */
-  --on-effect: var(--knob); /* effect tile ink; light tiles override it with --on-text (light.js) */
-  --log-tx: #9fd3ff;
-  --log-bg: var(--scrim);
-  /* materials. Glass is for the control layer only: tab bar, mini player, hero power button. */
-  --glass-nav: color-mix(in srgb, var(--surface) 88%, transparent);
-  --glass-mini: color-mix(in srgb, var(--surface-2) 92%, transparent);
-  --glass-power: color-mix(in srgb, var(--scrim) 40%, transparent);
-  --hero-chip: color-mix(in srgb, var(--surface) 85%, transparent);
-  --hairline-glass: color-mix(in srgb, var(--knob) 13%, transparent);
-  --hairline-mixed: color-mix(in srgb, var(--knob) 53%, transparent);
-  --backdrop: color-mix(in srgb, var(--scrim) 60%, transparent);
-  --effect-plate: color-mix(in srgb, var(--scrim) 60%, transparent);
-  --shadow-knob: 0 1px 4px color-mix(in srgb, var(--scrim) 40%, transparent);
-  --shadow-thumb: 0 1px 6px color-mix(in srgb, var(--scrim) 53%, transparent);
-  --shadow-float: 0 10px 30px color-mix(in srgb, var(--scrim) 44%, transparent);
-  --shadow-toast: 0 8px 24px color-mix(in srgb, var(--scrim) 53%, transparent);
-  --shadow-art: 0 20px 60px color-mix(in srgb, var(--scrim) 53%, transparent);
-  --shadow-ink: 0 1px 6px color-mix(in srgb, var(--scrim) 44%, transparent);
-  /* typography: HIG text styles, in rem of the 17px Body so they follow the iOS text-size setting */
-  --t-large: 2rem;          /* Large Title 34 */
-  --t-title1: 1.6471rem;    /* Title 1 28 */
-  --t-title2: 1.2941rem;    /* Title 2 22 */
-  --t-title3: 1.1765rem;    /* Title 3 20 */
-  --t-headline: 1rem;       /* Headline 17 semibold */
-  --t-body: 1rem;           /* Body 17 */
-  --t-callout: .9412rem;    /* Callout 16 */
-  --t-subhead: .8824rem;    /* Subhead 15 */
-  --t-footnote: .7647rem;   /* Footnote 13 */
-  --t-caption1: .7059rem;   /* Caption 1 12 */
-  --t-caption2: .6471rem;   /* Caption 2 11 (the floor) */
-  --t-tab: min(var(--t-caption2), 16px); /* tab bar labels stop growing, as UITabBar does */
-  --t-code: .92em;
-  --font: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, Menlo, monospace;
-  /* spacing: 4px base */
-  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-7: 32px; --s-8: 44px;
-  --target: 44px;
-  /* shape and shell */
-  --radius: 20px;
-  --radius-sm: 12px;
-  --nav-h: 64px;
+  /* Type scale (Lightwright, rem on a 16px root). On iOS the root takes the Dynamic Type body size instead. */
+  --t-large: 2.125rem;     /* Large title 34 */
+  --t-title1: 1.75rem;     /* Title 1 28 */
+  --t-title2: 1.375rem;    /* Title 2 22 */
+  --t-title3: 1.25rem;     /* Title 3 20 */
+  --t-headline: 1.0625rem; /* Headline 17 semibold */
+  --t-body: 1.0625rem;     /* Body 17 */
+  --t-callout: 1rem;       /* Callout 16 */
+  --t-subhead: .9375rem;   /* Subhead 15 */
+  --t-footnote: .8125rem;  /* Footnote 13 */
+  --t-caption: .75rem;     /* Caption 12 */
+  --t-tab: .6875rem;       /* Tab label 11 (the floor) */
+  /* Shell */
+  --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
-  --nav-space: calc(var(--nav-h) + var(--safe-b)); /* what the tab bar covers at the bottom */
-  color-scheme: dark;
+  --bar-h: 62px;           /* tab bar and Stop button */
+  --side-w: 248px;         /* sidebar */
+  --panel-w: 372px;        /* detail panel */
+  --gutter: var(--space-4);
+  --dock-space: calc(var(--bar-h) + var(--space-2) + var(--safe-b)); /* what the floating tab bar covers */
+  --ease: cubic-bezier(.2, .9, .3, 1);
+  --scrim: color-mix(in srgb, var(--stage) 55%, transparent);
+  --knob: var(--on-stage);
 }
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-/* Text follows the iOS text-size setting: on iOS the root takes the Body size from Dynamic Type, elsewhere 1rem = 17px.
-   (-apple-system-body is 13px on macOS Safari, so it is applied only where touch callouts exist, i.e. iOS.) */
-html { font-size: 106.25%; font-family: var(--font); }
-@supports (font: -apple-system-body) and (-webkit-touch-callout: none) { html { font: -apple-system-body; font-family: var(--font); } }
-html, body { margin: 0; background: var(--bg); color: var(--text); }
-body { font-size: var(--t-body); line-height: 1.35; }
-button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; border: 0; background: none; }
-button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-h1, h2, h3 { margin: 0; letter-spacing: -0.01em; }
-h2 { font-size: var(--t-footnote); font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 24px 4px 10px; }
-.muted { color: var(--muted); }
-.small { font-size: var(--t-footnote); }
+* { -webkit-tap-highlight-color: transparent; }
+html { font-size: 100%; scroll-padding: 80px 0 200px; }
+/* Text follows the iOS text-size setting: there the root takes the Body size from Dynamic Type (17px at the default
+   size, so text is about 6% larger than on other platforms). -apple-system-body is 13px on macOS Safari, so it is
+   applied only where touch callouts exist, i.e. iOS. */
+@supports (font: -apple-system-body) and (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
+html, body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-sans); }
+body { min-height: 100dvh; }
+:where(.lw) :is(h1, h2, h3, h4) { margin: 0; font-weight: 700; }
+:where(.lw) button { border: 0; background: none; padding: 0; cursor: pointer; }
+:where(#view, .panel) a:not([class]) { color: var(--tint-ink); }
 [hidden] { display: none !important; }
 main:focus { outline: none; }
-a.chip { color: inherit; text-decoration: none; }
-code { font-size: var(--t-code); background: var(--surface-3); padding: 1px 5px; border-radius: 5px; }
+code { font-family: var(--font-mono); font-size: .92em; background: var(--surface-3); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* ---------- layout ---------- */
-.app { min-height: 100dvh; }
-/* Bottom padding clears the tab bar, the mini player (--mini-h, measured in render.js) and a margin, at any text size. */
-.content { padding: 0 var(--s-4) calc(var(--nav-space) + var(--mini-h, 0px) + var(--s-4)); max-width: 1100px; margin: 0 auto; }
-.topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: calc(env(safe-area-inset-top, 0px) + 12px) 0 12px; background: linear-gradient(var(--bg) 70%, transparent); }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: var(--t-headline); flex: 1; min-width: 0; }
-.brand span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.logo { width: 28px; height: 28px; border-radius: 9px; background: conic-gradient(from 200deg, var(--c1), var(--c2), var(--accent), var(--c1)); box-shadow: 0 0 18px color-mix(in srgb, var(--c1) 50%, transparent); flex: none; }
-/* Connection: a hollow ring while reconnecting, a filled dot when connected (shape, not only colour). */
-.conn { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--danger); background: transparent; flex: none; }
-.conn.on { background: var(--ok); border-color: var(--ok); }
+/* Text helpers (the type classes themselves are in lightwright.css). */
+.small { font-size: var(--t-footnote); line-height: 1.125rem; }
+.strong { font-weight: 700; }
+.semibold { font-weight: 600; }
+.tabular { font-variant-numeric: tabular-nums; }
+.muted { color: var(--ink-2); }
+.page-title { margin: var(--space-2) var(--space-1) var(--space-4); }
+/* Section headings: Title 3, sentence case. Classed headings (the hero name) keep their own style. */
+#view h2:not([class]) { font-size: var(--t-title3); line-height: 1.5625rem; font-weight: 600; letter-spacing: -.01em; margin: var(--space-8) var(--space-1) var(--space-3); }
+.sec-head { margin: var(--space-8) 0 var(--space-3); }
+#view .sec-head h2:not([class]) { margin: 0 var(--space-1); }
+.panel h2:not([class]) { font-size: var(--t-subhead); font-weight: 600; color: var(--ink-2); margin: var(--space-5) var(--space-1) var(--space-2); }
 
-.nav { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; height: calc(var(--nav-h) + var(--safe-b)); padding-bottom: var(--safe-b); display: flex; background: var(--glass-nav); border-top: 1px solid var(--line); }
-.nav a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--muted); text-decoration: none; font-size: var(--t-tab); font-weight: 600; }
-.nav a svg { width: 24px; height: 24px; }
-.nav a[aria-current="page"] { color: var(--text); }
-.nav a[aria-current="page"] svg { color: var(--c1); }
-
-@media (min-width: 900px) {
-  :root { --nav-space: var(--safe-b); --mini-gap: var(--s-4); }
-  .nav { top: 0; right: auto; width: 220px; height: 100dvh; flex-direction: column; justify-content: flex-start; padding: 84px 12px 12px; border-top: 0; border-right: 1px solid var(--line); gap: 4px; }
-  .nav a { flex: none; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 12px 14px; border-radius: var(--radius-sm); font-size: var(--t-subhead); }
-  .nav a[aria-current="page"] { background: var(--surface-2); }
-  .content { margin-inline-start: 220px; padding: 0 var(--s-7) calc(var(--nav-space) + var(--mini-h, 0px) + var(--s-7)); }
-  .mini { inset-inline-start: 236px !important; }
-  .two-col { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 28px; align-items: start; }
-  .two-col > .sticky { position: sticky; top: 72px; }
-}
-
-/* ---------- cards & controls ---------- */
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
-.grid { display: grid; gap: 12px; }
+/* ============================================================ layout */
+.grid { display: grid; gap: var(--space-3); }
 .grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (min-width: 600px) { .grid.auto { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
 .grid.auto { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.row { display: flex; align-items: center; gap: 12px; }
+@media (min-width: 600px) { .grid.auto { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); } }
 .row.between { justify-content: space-between; }
-.stack > * + * { margin-top: 12px; }
+.row.wrap { flex-wrap: wrap; }
+.stack > * + * { margin-top: var(--space-3); }
 .grow { flex: 1; min-width: 0; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#view > .note, #view > p.note { margin-top: var(--space-3); }
+/* Long names and big text break inside words rather than push the page sideways. */
+.content, .panel { overflow-wrap: anywhere; }
+.btn.grow, .btn-wide { white-space: normal; text-align: center; }
+/* A link that is a value in a row (the build hash on About) gets a full-height target. */
+.row a:not([class]) { display: inline-flex; align-items: center; min-height: 44px; }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--surface-3); font-weight: 600; }
-.btn.primary { background: var(--text); color: var(--on-text); }
-.btn.danger { background: color-mix(in srgb, var(--danger) 20%, var(--surface-2)); color: var(--danger); }
-.btn.block { width: 100%; }
-.btn svg { width: 20px; height: 20px; }
-.icon-btn { width: 44px; height: 44px; border-radius: 50%; display: inline-grid; place-items: center; color: var(--text); }
-.icon-btn:hover { background: var(--surface-3); }
-.icon-btn svg { width: 24px; height: 24px; }
-.icon-btn.big { width: 68px; height: 68px; background: var(--text); color: var(--on-text); }
-.icon-btn.big svg { width: 32px; height: 32px; }
-.icon-btn.on { color: var(--c1); }
+/* ============================================================ shell */
+.app { min-height: 100dvh; }
+/* Bottom padding clears the floating tab bar, the now-playing capsule (--mini-h, measured in render.js) and a margin. */
+.content { padding: 0 var(--gutter) calc(var(--dock-space) + var(--mini-h, 0px) + var(--space-6)); max-width: 1100px; margin: 0 auto; }
 
-.chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--target); padding: 0 14px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 600; font-size: var(--t-subhead); white-space: nowrap; }
-.chip.ghost { max-width: 52vw; overflow: hidden; text-overflow: ellipsis; }
-.chip.active { background: var(--text); color: var(--on-text); border-color: var(--text); }
-.chip svg { width: 16px; height: 16px; flex: none; }
-/* Sideways-scrolling chip rows fade out at the trailing edge, so overflow is discoverable. The end padding lets the
-   last chip scroll clear of the fade. At accessibility text sizes the row wraps instead (container query below). */
-.chips { display: flex; gap: var(--s-2); overflow-x: auto; padding-block: 2px 6px; padding-inline: 2px var(--s-6); scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(to right, var(--scrim) calc(100% - var(--s-6)), transparent); mask-image: linear-gradient(to right, var(--scrim) calc(100% - var(--s-6)), transparent); }
-.chips::-webkit-scrollbar { display: none; }
-.badge { font-size: var(--t-caption1); padding: 2px 6px; border-radius: 6px; background: var(--surface-3); color: var(--muted); font-weight: 700; letter-spacing: .04em; }
+/* Toolbar: the name on the leading side, the speaker and Settings in one glass group on the trailing side. */
+.toolbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: var(--space-3); padding: calc(var(--safe-t) + var(--space-2)) 0 var(--space-2);
+  background: linear-gradient(var(--ground) 62%, transparent); }
+.brand { display: flex; align-items: center; gap: var(--space-3); flex: 1; min-width: 0; font-weight: 700; font-size: var(--t-headline); }
+.brand > span:last-child, .brand-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brand-btn { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; min-width: 0; max-width: 100%; font-weight: 700; font-size: var(--t-headline); color: inherit; }
+.brand-btn svg.i { width: 18px; height: 18px; }
+/* The logo is a small stage: it shows the current effect's colours. */
+.logo { width: 28px; height: 28px; border-radius: 9px; flex: none; background: conic-gradient(from 200deg, var(--fx1, var(--tint-fill)), var(--fx2, var(--tint-fill)), var(--fx1, var(--tint-fill))); box-shadow: inset 0 0 0 1px var(--glass-rim-side); }
+.out-btn { max-width: 46vw; padding: 0 var(--space-4); }
+.out-btn span { overflow: hidden; text-overflow: ellipsis; }
+.gear[aria-current="page"] { background: var(--glass-press); }
+#conn { flex: none; }
 
-/* switch: 52x32 visual, 44px tall hit area from ::before */
-.switch { position: relative; width: 52px; height: 32px; border-radius: 999px; background: var(--surface-3); transition: background .2s; flex: none; }
-.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--knob); transition: transform .2s; box-shadow: var(--shadow-knob); }
-.switch::before { content: ""; position: absolute; inset: -6px 0; }
-.switch[aria-checked="true"] { background: linear-gradient(90deg, var(--c1), var(--c2)); }
-.switch[aria-checked="true"]::after { transform: translateX(20px); }
+/* Offline banner: under the toolbar while it shows (--top-h is measured in app.js). */
+.banner { position: sticky; top: var(--top-h, 64px); z-index: 4; margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-4); border-radius: 16px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-control); font-size: var(--t-subhead); overflow-wrap: anywhere; }
 
-/* range: 44px tall hit area, 6px track centred, 28px thumb */
-input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: var(--target); background: transparent; touch-action: none; }
-input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--text) var(--p, 0%), var(--surface-3) var(--p, 0%)); }
-input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--surface-3); }
-input[type="range"]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--text); }
-input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -11px; border-radius: 50%; background: var(--knob); box-shadow: var(--shadow-thumb); }
-input[type="range"]::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--knob); }
+/* Phones: the dock floats at the bottom: capsule above, tab bar and Stop side by side. */
+.dock { position: fixed; z-index: 10; left: var(--space-3); right: var(--space-3); bottom: calc(var(--safe-b) + var(--space-2)); max-width: 640px; margin: 0 auto; }
+/* Scroll edge: content fades out before it passes under the floating bars. */
+.dock::before { content: ""; position: fixed; left: 0; right: 0; bottom: 0; z-index: -1; height: calc(var(--dock-space) + var(--mini-h, 0px) + var(--space-8)); pointer-events: none;
+  background: linear-gradient(0deg, var(--ground) 40%, transparent); }
+.tabbar a > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: min(var(--t-tab), 16px); }
+.tabbar a { min-width: 0; }
+.stop-btn > span { font-size: min(var(--t-tab), 16px); }
+.sidebar { display: none; }
 
-input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="time"], input[type="search"], select {
-  width: 100%; min-height: 44px; padding: 0 14px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface-2);
+/* Now-playing capsule */
+.accessory { position: relative; overflow: hidden; }
+.accessory .thumb { display: grid; place-items: center; overflow: hidden; background: var(--surface-3); color: var(--ink-2); }
+.accessory .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.accessory .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--tint-track); pointer-events: none; }
+.np-link { display: flex; flex-direction: column; justify-content: center; min-height: 44px; color: inherit; text-decoration: none; }
+
+/* Sidebar contents */
+.side-brand { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-3) var(--space-4); font-weight: 700; font-size: var(--t-headline); }
+.side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 2px; padding-top: var(--space-4); }
+.sidebar a { min-height: 44px; }
+.sidebar a svg.i { width: 22px; height: 22px; }
+.sidebar a.sub-current { background: var(--glass-press); }
+
+/* Wide screens: sidebar on the leading side, Stop top right, capsule bottom centre. */
+@media (min-width: 900px) {
+  :root { --dock-space: var(--safe-b); --gutter: var(--space-8); }
+  .sidebar { display: flex; position: fixed; z-index: 10; top: var(--space-3); bottom: var(--space-3); left: var(--space-3); width: var(--side-w); overflow-y: auto; }
+  .content { margin-inline-start: calc(var(--side-w) + var(--space-6)); margin-inline-end: auto; }
+  .toolbar { padding-inline-end: calc(var(--bar-h) + var(--space-4)); }
+  .dock { display: contents; }
+  .tabbar, .gear { display: none; }
+  .stop-btn { position: fixed; z-index: 11; top: calc(var(--safe-t) + var(--space-2)); right: var(--space-4); }
+  .accessory { position: fixed; z-index: 10; bottom: calc(var(--safe-b) + var(--space-4)); left: calc(var(--side-w) + var(--space-6)); right: var(--space-4); width: min(520px, calc(100% - var(--side-w) - var(--space-12))); margin: 0 auto; }
 }
-label.field { display: block; }
-label.field > span { display: block; font-size: var(--t-footnote); color: var(--muted); margin: 0 0 6px 2px; }
+/* Now Playing beside the lists once there is room for both next to the sidebar. */
+@media (min-width: 1100px) {
+  .two-col { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: var(--space-8); align-items: start; }
+  .two-col > .sticky { position: sticky; top: 80px; }
+}
+/* ≥1200px the panel sits beside the page, which makes room for it. */
+@media (min-width: 1200px) {
+  .app.with-panel .content { margin-inline-end: calc(var(--panel-w) + var(--space-6)); }
+  .app.with-panel .stop-btn { right: calc(var(--panel-w) + var(--space-6)); }
+  .app.with-panel .accessory { right: calc(var(--panel-w) + var(--space-6)); }
+}
 
-/* ---------- light hero ---------- */
-/* Hero: meta chips top-leading, title and state bottom-leading, power bottom-trailing (in thumb reach). Grid, not
-   absolute positioning, so nothing overlaps when the text grows. DOM order stays title, state, power, chips. */
-.hero { position: relative; overflow: hidden; border-radius: 28px; padding: 22px; min-height: 190px; background: var(--surface); border: 1px solid var(--line); isolation: isolate;
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; grid-template-areas: "meta meta" "text power"; gap: var(--s-4); }
-.hero-text { grid-area: text; align-self: end; min-width: 0; overflow-wrap: anywhere; }
-.hero .glow { position: absolute; inset: -40%; z-index: -1; opacity: .18; filter: blur(40px); background: radial-gradient(circle at 30% 40%, var(--c1), transparent 45%), radial-gradient(circle at 70% 60%, var(--c2), transparent 45%); transition: opacity .5s; }
-.hero.on .glow { opacity: .85; animation: drift 8s ease-in-out infinite alternate; }
-@keyframes drift { to { transform: rotate(25deg) scale(1.1); } }
-@media (prefers-reduced-motion: reduce) { .hero.on .glow { animation: none; } }
-.hero h1 { font-size: var(--t-title1); }
-.hero .state { font-size: var(--t-subhead); color: color-mix(in srgb, var(--text) 80%, transparent); margin-top: 4px; }
-.hero .power { grid-area: power; align-self: end; justify-self: end; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--glass-power); border: 1px solid var(--hairline-glass); }
-.hero.on .power { background: var(--knob); color: var(--on-text); }
-.hero .power svg { width: 28px; height: 28px; }
-.hero .meta { grid-area: meta; align-self: start; display: flex; gap: var(--s-2); flex-wrap: wrap; }
-.hero .meta .chip { background: var(--hero-chip); border-color: var(--hairline-glass); }
+/* ============================================================ detail panel (sheet) */
+.scrim { position: fixed; inset: 0; z-index: 20; background: var(--scrim); }
+.panel { position: fixed; z-index: 21; left: var(--space-2); right: var(--space-2); bottom: calc(var(--safe-b) + var(--space-2)); max-height: 88dvh; overflow: auto; overscroll-behavior: contain;
+  border-radius: var(--radius-sheet); padding: var(--space-3) var(--space-5) var(--space-5); animation: panel-up .32s var(--ease); }
+.panel h3 { font-size: var(--t-title3); line-height: 1.5625rem; font-weight: 600; margin: 0 var(--space-12) var(--space-3) 0; }
+.panel-x { position: absolute; top: var(--space-2); right: var(--space-2); }
+.sheet-lead { margin: calc(-1 * var(--space-1)) 0 var(--space-3); }
+@keyframes panel-up { from { transform: translateY(40px); opacity: 0; } }
+@keyframes panel-in { from { transform: translateX(40px); opacity: 0; } }
+@media (min-width: 900px) {
+  .panel { left: auto; right: var(--space-3); top: var(--space-3); bottom: var(--space-3); width: var(--panel-w); max-height: none; animation-name: panel-in; padding-top: var(--space-5); }
+  .panel .grabber { display: none; }
+}
 
-/* ---------- effect tiles ---------- */
-.effect { position: relative; aspect-ratio: 1.25; border-radius: var(--radius); padding: 12px; text-align: left; display: flex; flex-direction: column; justify-content: flex-end; background: linear-gradient(140deg, var(--e1), var(--e2)); color: var(--on-effect); font-weight: 700; overflow: hidden; border: 2px solid transparent; transition: transform .15s; }
-.effect:active { transform: scale(.97); }
-.effect .num { position: absolute; top: 10px; inset-inline-start: 12px; font-size: var(--t-caption1); }
-.effect .fav { position: absolute; top: 4px; right: 4px; }
-.effect.active { border-color: var(--knob); box-shadow: 0 0 0 3px var(--bg), 0 0 24px color-mix(in srgb, var(--e1) 60%, transparent); }
-.effect.active::after { content: "Playing"; position: absolute; top: 10px; inset-inline-end: 12px; font-size: var(--t-caption1); font-weight: 700; padding: 2px 7px; border-radius: 6px; background: var(--knob); color: var(--on-text); text-shadow: none; }
+/* ============================================================ controls (app-specific parts) */
+/* Switches are button[role=switch] with aria-checked (the views flip them in place); styled like the Lightwright switch. */
+button.switch { padding: 0; border: 0; background: none; }
+button.switch[aria-checked="true"] span { background: var(--tint-track); box-shadow: none; }
+button.switch[aria-checked="true"] span::after { transform: translateX(18px); }
+button.switch:active span::after { transform: scale(1.12); }
+button.switch[aria-checked="true"]:active span::after { transform: translateX(18px) scale(1.12); }
+button.switch:disabled { opacity: .5; cursor: default; }
+/* The Music Assistant switch is a whole row; its track is drawn like the same switch. */
+.ma-switch { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 44px; text-align: start; font-weight: 600; }
+.ma-switch .grow { min-width: 0; }
+.ma-track { position: relative; width: 58px; height: 30px; border-radius: 15px; flex: none; background: var(--surface-3); box-shadow: inset 0 0 0 1.5px var(--line-control); transition: background .2s; }
+.ma-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 34px; height: 24px; border-radius: 12px; background: var(--knob); box-shadow: 0 1px 4px color-mix(in srgb, var(--stage) 45%, transparent); transition: transform .28s var(--ease); }
+.ma-switch[aria-checked="true"] .ma-track { background: var(--tint-track); box-shadow: none; }
+.ma-switch[aria-checked="true"] .ma-track::after { transform: translateX(18px); }
 
-/* ---------- tiles (sockets, scenes) ---------- */
-.tile { border-radius: var(--radius); padding: 14px; background: var(--surface); border: 1px solid var(--line); text-align: left; display: flex; flex-direction: column; gap: 10px; min-height: 96px; }
-.tile .ico { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-3); }
-.tile .ico svg { width: 20px; height: 20px; }
-.tile.on { background: color-mix(in srgb, var(--c1) 18%, var(--surface)); border-color: color-mix(in srgb, var(--c1) 50%, var(--line)); }
-.tile.on .ico { background: linear-gradient(135deg, var(--c1), var(--c2)); color: var(--on-text); }
-.tile .label { font-weight: 700; }
-.tile .sub { font-size: var(--t-footnote); color: var(--muted); }
+.btn svg.i { width: 20px; height: 20px; }
+.btn:disabled, .icon-btn:disabled, .chip:disabled { opacity: .45; cursor: default; filter: none; transform: none; }
+.btn[aria-busy="true"] { cursor: progress; }
+.btn-destructive { background: var(--surface-3); }
+.icon-btn:hover { background: var(--glass-press); }
+.icon-btn svg.i { width: 24px; height: 24px; }
+.icon-btn.up svg.i { transform: rotate(180deg); }
+.chip:disabled { opacity: .45; }
+/* Rows of buttons that scroll sideways fade at the trailing edge, so the overflow is discoverable. */
+.scroll-row { overflow-x: auto; padding: 2px var(--space-6) 6px 2px; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--space-6)), transparent); mask-image: linear-gradient(to right, var(--ink) calc(100% - var(--space-6)), transparent); }
+.scroll-row::-webkit-scrollbar { display: none; }
+.scroll-row > * { flex: none; }
+.badge { font-size: var(--t-caption); font-weight: 600; padding: 2px 8px; border-radius: 6px; background: var(--surface-3); color: var(--ink-2); white-space: nowrap; }
+.badge.lg { color: var(--ink); }
+.option .badge.lg { margin-inline-start: var(--space-2); }
 
-/* ---------- music ---------- */
-.art { aspect-ratio: 1; width: 100%; max-width: 340px; margin: 0 auto; border-radius: 22px; background: linear-gradient(140deg, var(--c1), var(--accent)); display: grid; place-items: center; overflow: hidden; box-shadow: var(--shadow-art); }
-.art img { width: 100%; height: 100%; object-fit: cover; }
-.art svg { width: 30%; height: 30%; opacity: .6; }
-.np-title { font-size: var(--t-title2); font-weight: 800; margin-top: 18px; }
-.np-artist { color: var(--muted); }
-.times { display: flex; justify-content: space-between; font-size: var(--t-caption1); color: var(--muted); font-variant-numeric: tabular-nums; }
-.transport { display: flex; align-items: center; justify-content: space-between; margin: 6px 0 10px; }
-.vol { display: flex; align-items: center; gap: 10px; color: var(--muted); }
-.vol svg { width: 20px; height: 20px; flex: none; }
-
-.segmented { display: flex; background: var(--surface-2); border-radius: 999px; padding: 4px; gap: 4px; }
-.segmented button { flex: 1; min-height: var(--target); border-radius: 999px; font-weight: 600; color: var(--muted); }
-.segmented button[aria-selected="true"] { background: var(--surface-3); color: var(--text); }
-
-.list { list-style: none; margin: 0; padding: 0; }
-.list li { display: flex; align-items: center; gap: 12px; padding: 8px 6px; border-radius: var(--radius-sm); }
-.list li:hover { background: var(--surface); }
-.list li.current .t { color: var(--c1); }
-.np-mark svg { width: .9em; height: .9em; vertical-align: -0.1em; margin-inline-end: var(--s-1); }
-.list .thumb { width: 44px; height: 44px; border-radius: 10px; flex: none; background: var(--surface-3); display: grid; place-items: center; overflow: hidden; }
-.list .thumb img { width: 100%; height: 100%; object-fit: cover; }
-.list .thumb svg { width: 20px; height: 20px; color: var(--muted); }
-.list .t { font-weight: 600; }
-.list .s { font-size: var(--t-footnote); color: var(--muted); }
-.list .main { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; }
-.empty { text-align: center; color: var(--muted); padding: 32px 16px; }
-
-/* mini player */
-.mini { position: fixed; z-index: 9; inset-inline: 10px; bottom: calc(var(--nav-space) + var(--mini-gap, var(--s-2))); display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 8px; border-radius: 18px; background: var(--glass-mini); border: 1px solid var(--line); box-shadow: var(--shadow-float); max-width: 700px; margin: 0 auto; overflow: hidden; }
-.mini .thumb { width: 44px; height: 44px; border-radius: 10px; overflow: hidden; background: linear-gradient(140deg, var(--c1), var(--accent)); flex: none; }
-.mini .thumb img { width: 100%; height: 100%; object-fit: cover; }
-.mini .bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--c1); }
-
-/* sheet (bottom sheet on mobile, dialog on desktop) */
-.sheet-backdrop { position: fixed; inset: 0; z-index: 20; background: var(--backdrop); }
-.sheet { position: fixed; z-index: 21; left: 0; right: 0; bottom: 0; max-height: 88dvh; overflow: auto; background: var(--surface); border-radius: 24px 24px 0 0; padding: 10px 18px calc(20px + var(--safe-b)); border-top: 1px solid var(--line); animation: up .22s ease-out; }
-.sheet::before { content: ""; display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--surface-3); margin: 0 auto 14px; }
-@keyframes up { from { transform: translateY(30px); opacity: 0; } }
-@media (min-width: 700px) { .sheet { left: 50%; right: auto; bottom: auto; top: 50%; transform: translate(-50%, -50%); width: 520px; border-radius: 24px; border: 1px solid var(--line); animation: none; } }
-.sheet h3 { font-size: var(--t-title3); margin-bottom: 14px; }
-.option { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border-radius: var(--radius-sm); text-align: left; }
-.option:hover { background: var(--surface-2); }
-.option.selected { background: var(--surface-3); }
-.option svg { width: 22px; height: 22px; flex: none; }
-
-/* Seven 44px day buttons fit a 390pt-wide sheet; narrower screens wrap to a second row rather than shrink them. */
-.days { display: flex; flex-wrap: wrap; gap: 6px; }
-.days button { min-width: var(--target); min-height: var(--target); padding: 0 var(--s-1); border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-weight: 700; font-size: var(--t-footnote); }
-.days button[aria-pressed="true"] { background: var(--text); color: var(--on-text); }
-.action-row { display: grid; grid-template-columns: 1fr 1fr 44px; gap: 8px; align-items: center; }
-
-/* Above the tab bar, and above the mini player only while it is showing (--mini-h is 0 when it is hidden). */
-.toast { display: flex; align-items: center; gap: var(--s-2); position: fixed; z-index: 30; left: 50%; bottom: calc(var(--nav-space) + var(--mini-h, 0px) + var(--s-4)); transform: translateX(-50%); background: var(--text); color: var(--on-text); padding: 10px 16px; border-radius: 12px; font-weight: 600; max-width: 90vw; box-shadow: var(--shadow-toast); }
-.toast.err { background: var(--danger); color: var(--on-text); padding-inline-end: var(--s-1); }
-.toast-x { color: var(--on-text); flex: none; }
-.toast-x:hover { background: color-mix(in srgb, var(--scrim) 12%, transparent); }
-.toast-x svg { width: 20px; height: 20px; }
-.log { font-family: var(--font-mono); font-size: var(--t-caption1); line-height: 1.5; background: var(--log-bg); border-radius: var(--radius-sm); padding: 10px; max-height: 220px; overflow: auto; }
-.log .tx { color: var(--log-tx); }
-.log .rx { color: var(--ok); }
+/* Text fields and selects (the Lightwright .input, applied by type so every form gets it). */
+input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="time"], input[type="search"], select {
+  width: 100%; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-control); border-radius: var(--radius-inner); background: var(--surface-2); color: var(--ink); }
+input[type="color"] { width: 100%; height: 44px; padding: 4px; border: 1px solid var(--line-control); border-radius: var(--radius-inner); background: var(--surface-2); }
+::placeholder { color: var(--ink-3); opacity: 1; }
+.form-field { display: block; }
+.form-field > span { display: block; font-size: var(--t-footnote); color: var(--ink-2); margin: 0 0 6px 2px; }
+.field-label { margin: 0 2px var(--space-2); }
 .hint, .note { overflow-wrap: anywhere; }
-.note { font-size: var(--t-footnote); color: var(--muted); background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 12px; }
-
-/* ---- S02 multi-device UI (UX spec 12). Appended so the single-unit rules above are unchanged. */
-html { scroll-padding: 72px 0 180px; }
-input[type="text"], input[type="url"], input[type="password"], input[type="number"], input[type="time"], input[type="search"], select { border-color: var(--line-strong); }
-.switch[aria-checked="false"] { border-color: var(--line-strong); }
-.brand-btn { display: flex; align-items: center; gap: 10px; min-height: 44px; min-width: 0; max-width: 100%; font-weight: 700; font-size: var(--t-headline); color: inherit; }
-.brand-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.brand-btn svg { width: 18px; height: 18px; flex: none; }
-.row.wrap { flex-wrap: wrap; }
-.opt-title, .line { display: block; }
-.option .sub { display: block; font-size: var(--t-footnote); color: var(--muted); }
-.option[disabled] { opacity: .55; }
-.option .badge.lg { margin-inline-start: 8px; }
-.option .badge.lg, .badge.lg { font-size: var(--t-caption1); color: var(--text); background: var(--surface-3); padding: 2px 6px; }
-.sec-label { margin: 12px 2px 4px; }
-.option.warn .sub, .warn-text { color: var(--danger); }
-.warn-text svg, .field-error svg { width: 16px; height: 16px; vertical-align: -3px; }
-.field-error { color: var(--danger); font-size: var(--t-footnote); margin: 6px 2px 0; }
-.note.warn { border: 1px solid var(--line-strong); color: var(--text); }
+.note { font-size: var(--t-footnote); line-height: 1.125rem; color: var(--ink-2); background: var(--surface-2); border-radius: 14px; padding: 10px 12px; }
+.note.warn { box-shadow: inset 0 0 0 1px var(--line-control); color: var(--ink); }
 .note.warn summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .note ol { margin: 6px 0 0 18px; padding: 0; }
 .note code { word-break: break-all; }
-.hero.mixed .glow { opacity: .35; }
-.hero.mixed .power { border-style: dashed; border-color: var(--hairline-mixed); }
+.status-error.note, .field-error, .warn-text, .option.warn .sub { color: var(--stop-ink); }
+.field-error { font-size: var(--t-footnote); margin: 6px 2px 0; }
+.warn-text svg.i, .field-error svg.i { display: inline-block; width: 16px; height: 16px; vertical-align: -3px; }
+.note.status { display: flex; align-items: flex-start; }
+.empty { text-align: center; color: var(--ink-2); padding: var(--space-8) var(--space-4); }
+.log { font-family: var(--font-mono); font-size: var(--t-caption); line-height: 1.5; background: var(--surface-2); border-radius: var(--radius-inner); padding: 10px; max-height: 220px; overflow: auto; }
+.log .tx { color: var(--ink-2); }
+.log .rx { color: var(--live); }
+.link-row { color: inherit; text-decoration: none; min-height: 56px; }
+.link-row svg.i { width: 22px; height: 22px; color: var(--ink-2); }
+.back-link { margin: 0 0 0 calc(-1 * var(--space-2)); }
+@media (min-width: 900px) { .back-link { display: none; } }
+.look .segmented { margin: var(--space-2) 0 var(--space-1); }
+
+/* Sheet option rows: the chosen one is filled and carries a check, not only a colour change. */
+.option { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 52px; padding: var(--space-2) var(--space-3); border-radius: 14px; text-align: start; font-weight: 600; color: var(--ink); }
+.option:hover { background: var(--surface-2); }
+.option.selected { background: var(--surface-3); }
+.option svg.i { width: 22px; height: 22px; }
+.option[disabled] { opacity: .55; }
+.option .sub { display: block; font-size: var(--t-footnote); font-weight: 400; color: var(--ink-2); }
+.opt-title, .line { display: block; }
+.sec-label { margin: var(--space-3) 2px var(--space-1); }
+
+/* Seven 44px day buttons fit a 390pt-wide sheet; narrower screens wrap to a second row rather than shrink them. */
+.days { display: flex; flex-wrap: wrap; gap: 6px; }
+.days button { min-width: 44px; min-height: 44px; padding: 0 var(--space-1); border-radius: var(--radius-pill); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-control); font-weight: 700; font-size: var(--t-footnote); color: var(--ink); }
+.days button[aria-pressed="true"] { background: var(--ink); color: var(--ground); box-shadow: none; }
+/* Scene icon picker: 44px glyph radios; the chosen one is filled, not only recoloured. */
+.icon-pick { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.icon-pick button { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-control); color: var(--ink); }
+.icon-pick button svg.i { width: 22px; height: 22px; }
+.icon-pick button[aria-checked="true"] { background: var(--ink); color: var(--ground); box-shadow: none; }
+.action-row { display: grid; grid-template-columns: 1fr 1fr 44px; gap: var(--space-2); align-items: center; }
+.action-row.ma-step > select[data-atype] { grid-column: 1 / 3; }
+.action-row.ma-step > :nth-child(2) { grid-column: 1 / -1; order: 5; }
+.action-row.ma-step .row { flex-direction: column; align-items: stretch; }
+.action-target { display: grid; grid-template-columns: 1fr; gap: var(--space-2); margin: 10px 0 20px; }
+.action-target.with-stagger { grid-template-columns: 1fr 140px; }
+.action-target .note, .action-target > p { grid-column: 1 / -1; }
 .fieldset { margin: 0 0 14px; }
 .fieldset .hint, .fieldset > p.muted { margin: 4px 2px 0; }
 .moreopts summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
 .moreopts .fieldset { margin-top: 10px; }
-.member { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
-.member > .row { grid-column: 1 / -1; }
-.member .delay { grid-column: 1 / -1; }
+.member { display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); align-items: center; padding: 10px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); }
+.member > .row, .member .delay { grid-column: 1 / -1; }
 @media (min-width: 700px) { .member .delay { grid-column: 1; } }
-.icon-btn.up svg { transform: rotate(180deg); }
-.icon-btn:disabled { opacity: .4; }
-.action-target { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 10px 0 20px; }
-.action-target.with-stagger { grid-template-columns: 1fr 140px; }
-.action-target .note, .action-target > p { grid-column: 1 / -1; }
 
-/* ---- S03 Music Assistant card (UX spec sections 2-4, 10). Appended so the rules above are unchanged. */
-.ma-switch { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; text-align: left; font-weight: 600; }
-.ma-switch .grow { min-width: 0; }
-.ma-track { position: relative; width: 52px; height: 32px; border-radius: 999px; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-strong); flex: none; transition: background .2s; }
-.ma-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: var(--knob); transition: transform .2s; box-shadow: var(--shadow-knob); }
-.ma-switch[aria-checked="true"] .ma-track { background: linear-gradient(90deg, var(--c1), var(--c2)); box-shadow: none; }
-.ma-switch[aria-checked="true"] .ma-track::after { transform: translateX(20px); }
-.ma-sub { font-size: var(--t-footnote); font-weight: 600; color: var(--muted); margin: 4px 2px 0; }
-.ma-map-row .field { margin-bottom: 0; }
-.ma-map-row select { background: var(--surface-2); }
+/* ============================================================ Home and Light */
+/* The hero: name and state, the stage strip (one share per device, lit in its effect colours or unlit), and the one
+   tinted button on the screen. Grid, not absolute positioning, so nothing overlaps when the text grows. */
+.hero { display: grid; gap: var(--space-4); padding: var(--space-5); }
+.hero-text { min-width: 0; overflow-wrap: anywhere; }
+.hero-state { margin-top: var(--space-1); color: var(--ink-2); }
+.hero-state.status-live { color: var(--live); }
+.hero-strip .px i { height: 8px; }
+.hero-strip .px i.lit { height: 44px; }
+.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.hero-actions .power { min-width: min(9.5rem, 100%); }
+
+/* Effect tiles: Lightwright scenes. The art is the stage; the name sits on the surface. */
+.effect .art { height: 88px; }
+.effect .cap svg.i { width: 18px; height: 18px; color: var(--ink-2); }
+.effect .cap .status svg.i { width: 14px; height: 14px; color: inherit; }
+.effect .cap .status { font-size: var(--t-footnote); }
+.effect:active { transform: scale(.98); }
+.effect { transition: transform .18s var(--ease); }
+
+/* Cards with an icon (scenes on Routines) and list rows with an icon (sockets). */
+.tile { display: flex; flex-direction: column; gap: var(--space-2); }
+.tile .ico, .list .ico { width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--surface-3); color: var(--ink); }
+.tile .ico svg.i, .list .ico svg.i { width: 20px; height: 20px; }
+.np-card .thumb { width: 56px; height: 56px; flex: none; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: var(--surface-3); color: var(--ink-2); }
+.np-card .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.sched-main { text-align: start; min-height: 44px; color: inherit; }
+.sched-time { font-size: var(--t-title1); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+
+/* ============================================================ Music */
+.art { aspect-ratio: 1; width: 100%; max-width: 340px; margin: 0 auto; border-radius: var(--radius-card); background: var(--stage); color: var(--on-stage); display: grid; place-items: center; overflow: hidden; }
+.art img { width: 100%; height: 100%; object-fit: cover; }
+.art svg.i { width: 30%; height: 30%; opacity: .5; }
+.np-title { margin-top: var(--space-5); }
+.np-artist { color: var(--ink-2); }
+.seek { margin-top: var(--space-3); }
+.slider:disabled { opacity: .45; cursor: default; }
+.times { display: flex; justify-content: space-between; color: var(--ink-2); }
+.transport { display: flex; align-items: center; justify-content: space-between; margin: var(--space-2) 0 var(--space-3); }
+.icon-btn.on { color: var(--tint-ink); background: var(--glass-press); }
+/* Play/pause is the one tinted control on Music. */
+.play-btn { width: 68px; height: 68px; background: var(--tint-fill); color: var(--on-tint); }
+.play-btn:hover { background: var(--tint-fill); filter: brightness(1.06); }
+.play-btn svg.i { width: 30px; height: 30px; }
+.vol { display: grid; grid-template-columns: auto 1fr 3.5rem; align-items: center; gap: var(--space-3); color: var(--ink-2); }
+.vol output { text-align: end; font-weight: 600; color: var(--ink); }
+.out-row { margin-top: var(--space-4); }
+.speaker-static { display: flex; align-items: center; justify-content: center; gap: var(--space-2); margin-top: var(--space-4); min-height: 44px; padding: 0 18px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--ink-2); font-weight: 600; min-width: 0; }
+.speaker-static svg.i { width: 20px; height: 20px; }
+.two-col > div > .segmented { margin-top: var(--space-5); }
+
+/* Track lists: Lightwright lists with a thumbnail and a full-row button. */
+.list .thumb { width: 44px; height: 44px; border-radius: var(--radius-inner); flex: none; background: var(--surface-3); display: grid; place-items: center; overflow: hidden; color: var(--ink-2); }
+.list .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.list .thumb svg.i { width: 20px; height: 20px; }
+.list .main { flex: 1; min-width: 0; min-height: 44px; text-align: start; overflow-wrap: anywhere; color: inherit; }
+.list .main .t { font-weight: 600; }
+.list .s { font-size: var(--t-footnote); color: var(--ink-2); }
+.list li.current .main .t { color: var(--tint-ink); }
+.np-mark svg.i { display: inline-block; width: .9em; height: .9em; vertical-align: -.1em; margin-inline-end: var(--space-1); }
+.src { margin: 0 0 14px; }
+.src-toggle button[disabled] { opacity: .55; }
+.src-reason { margin: var(--space-2) 0 0; }
+.src-reason a, .ma-empty a:not(.btn) { color: var(--tint-ink); text-decoration: underline; display: inline-block; padding: 14px 6px; margin: -14px -6px; }
+.src-reason .btn, .ma-empty .btn { margin-top: var(--space-2); }
+.ma-empty a.btn { display: inline-flex; }
+.prov-badge { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.provs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--space-2); padding: 0; }
+.prov { font-size: var(--t-caption); font-weight: 600; padding: 4px 10px; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--ink); }
+.prov.off { opacity: .55; text-decoration: line-through; }
+
+/* ============================================================ Settings and About */
+.ma-sub { font-size: var(--t-footnote); font-weight: 600; color: var(--ink-2); margin: 4px 2px 0; }
+.ma-map-row .form-field { margin-bottom: 0; }
 .ma-map-row > p { margin: 6px 2px 0; }
-.ma-status { border-top: 1px solid var(--line); padding-top: 12px; }
+.ma-status { border-top: 1px solid var(--line); padding-top: var(--space-3); }
 .ma-head { display: flex; align-items: center; gap: 10px; margin: 0; font-weight: 700; }
-.ma-detail { margin: 4px 0 0 20px; }
-.ma-code { margin: 2px 0 0 20px; }
-.ma-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--muted); }
-.ma-dot.ok { background: var(--ok); }
-.ma-dot.warn { background: var(--c1); }
-.ma-dot.danger { background: var(--danger); }
-.ma-dot.busy { background: none; border: 2px solid var(--muted); border-top-color: transparent; width: 14px; height: 14px; animation: ma-spin 1s linear infinite; }
-@keyframes ma-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .ma-dot.busy { animation: none; border-top-color: var(--muted); } .ma-track, .ma-track::after { transition: none; } }
-
-/* About: update progress, the change list and the live server clock. */
-.spinner { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--muted); border-top-color: transparent; animation: ma-spin 1s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .spinner { animation: none; border-top-color: var(--muted); } }
-.changes { margin: 0; padding-inline-start: 20px; display: grid; gap: 6px; }
-.tabular { font-variant-numeric: tabular-nums; }
-.link-row { color: inherit; text-decoration: none; min-height: 44px; }
-.link-row svg { width: 22px; height: 22px; color: var(--muted); flex: none; }
-/* About lives in the sidebar on wide screens. Phones keep five tabs (HIG) and reach it from Settings, whose tab
-   stays lit while About is open. */
-.nav a.wide-only { display: none; }
-.nav a.sub-current { color: var(--text); }
-.nav a.sub-current svg { color: var(--c1); }
-/* Must follow the rules above: same specificity, so source order decides. */
-@media (min-width: 900px) {
-  .nav a.wide-only { display: flex; }
-  .nav a.sub-current { color: var(--muted); }
-  .nav a.sub-current svg { color: inherit; }
-}
-.ma-ok { color: var(--ok); font-weight: 600; margin: 0; }
-.ma-danger { color: var(--danger); font-weight: 600; margin: 0; }
-.ma-actions { gap: 8px; }
+.ma-detail { margin: 4px 0 0 22px; }
+.ma-code { margin: 2px 0 0 22px; }
+/* The status dot sits beside its words (.ma-head), so colour is never the only signal. */
+.ma-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; background: var(--ink-3); }
+.ma-dot.ok { background: var(--live); }
+.ma-dot.warn { background: var(--tint-fill); }
+.ma-dot.danger { background: var(--stop-fill); }
+.ma-dot.busy, .spinner { background: none; border: 2px solid var(--ink-3); border-top-color: transparent; width: 16px; height: 16px; border-radius: 50%; flex: none; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.ma-ok { color: var(--live); font-weight: 600; margin: 0; }
+.ma-danger { color: var(--stop-ink); font-weight: 600; margin: 0; }
+.ma-actions { gap: var(--space-2); }
 .ma-actions .btn { flex: 1 1 140px; }
-.ma-card form > .btn { width: 100%; }
-.ma-card form > div > .btn { width: 100%; }
+.ma-card form > .btn, .ma-card form > div > .btn { width: 100%; }
 .ma-card[aria-busy="true"] { cursor: progress; }
 .ma-card [aria-disabled="true"] { opacity: .7; cursor: progress; }
-.ma-card .hint { margin: 6px 2px 0; }
-.ma-card .field-error { margin: 6px 2px 0; }
+.ma-card .hint, .ma-card .field-error { margin: 6px 2px 0; }
+.changes { margin: 0; padding-inline-start: 20px; display: grid; gap: 6px; }
 
-/* ---- S03 review fixes: the offline banner stays under the topbar (M1). --top-h is set from app.js. */
-#offline { position: sticky; top: var(--top-h, 72px); z-index: 4; }
+/* ============================================================ toast */
+/* Above the dock, and above the capsule only while it shows (--mini-h is 0 when it is hidden). Solid, not glass:
+   the screen already has its four glass surfaces. */
+.toast { display: flex; align-items: center; gap: var(--space-2); position: fixed; z-index: 30; left: 50%; bottom: calc(var(--dock-space) + var(--mini-h, 0px) + var(--space-4)); transform: translateX(-50%);
+  max-width: min(92vw, 560px); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4); min-height: 52px; border-radius: 18px; background: var(--ink); color: var(--ground); font-weight: 600;
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--stage) 35%, transparent); }
+.toast.err { background: var(--stop-fill); color: var(--on-stop); }
+.toast #toastMsg { padding-block: var(--space-2); }
+.toast-act { flex: none; background: color-mix(in srgb, currentColor 16%, transparent); color: inherit; }
+.toast-x { flex: none; color: inherit; }
+.toast-x:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
 
-/* ---- S04 Music Assistant mode: source toggle, provider badges, result rows. Appended so the rules above are unchanged. */
-.src { margin: 0 0 14px; }
-.src-toggle button { min-height: 44px; }
-.src-toggle button[aria-checked="true"] { background: var(--surface-3); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
-.src-toggle button[disabled] { opacity: .55; }
-.src-reason { margin: 8px 0 0; }
-.src-reason a { color: var(--text); text-decoration: underline; display: inline-block; padding: 8px 4px; }
-.speaker-static { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-weight: 600; min-width: 0; }
-.speaker-static svg { width: 20px; height: 20px; flex: none; }
-.prov-badge { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-caption2); color: var(--text); }
-.provs { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; }
-.prov { font-size: var(--t-caption1); font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--surface-3); color: var(--text); }
-.prov.off { opacity: .55; text-decoration: line-through; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.ma-empty .btn { margin-top: 8px; text-decoration: none; color: var(--text); }
-.ma-empty a.btn { display: inline-flex; }
-.list .main { min-height: 44px; }
-.sheet .option { min-height: 52px; font-weight: 600; }
-@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
-.action-row.ma-step > select[data-atype] { grid-column: 1 / 3; }
-.action-row.ma-step > :nth-child(2) { grid-column: 1 / -1; order: 5; }
+/* ============================================================ accessibility */
+/* Reduce Motion: lightwright.css stops animations and transitions under data-motion="reduce" (the app's switch,
+   which defaults to the device setting). Spinners then show a full ring instead of a frozen arc. */
+[data-motion="reduce"] .spinner, [data-motion="reduce"] .ma-dot.busy { border-top-color: var(--ink-3); }
+[data-motion="reduce"] .effect:active, [data-motion="reduce"] .btn:active, [data-motion="reduce"] .stop-btn:active { transform: none; }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion]) .spinner, :root:not([data-motion]) .ma-dot.busy { border-top-color: var(--ink-3); } }
 
-/* ---- S04 review (U2): 44px targets for MA-only controls, stacked step selects. Scoped to MA markup, so the MA-off Music tab is unchanged. */
-[role="tablist"][aria-label="Music Assistant"] button { min-height: 44px; }
-[role="group"][aria-label="Library"] .chip { min-height: 44px; }
-.src-reason a, .ma-empty a:not(.btn) { display: inline-block; padding: 14px 6px; margin: -14px -6px; }
-.action-row.ma-step .row { flex-direction: column; align-items: stretch; }
-.src-reason .btn { margin-top: 8px; min-height: 44px; }
-
-/* ============================================================ HIG foundations (tokens only; see docs/HIG_CHANGES.md) */
-/* Text styles. Views use these classes instead of inline font styles. */
-.t-large { font-size: var(--t-large); font-weight: 700; }
-.t-title1 { font-size: var(--t-title1); font-weight: 700; }
-.t-title2 { font-size: var(--t-title2); font-weight: 700; }
-.t-title3 { font-size: var(--t-title3); font-weight: 600; }
-.t-headline { font-size: var(--t-headline); font-weight: 600; }
-.t-body { font-size: var(--t-body); }
-.t-callout { font-size: var(--t-callout); }
-.t-subhead { font-size: var(--t-subhead); }
-.t-footnote { font-size: var(--t-footnote); }
-.t-caption1 { font-size: var(--t-caption1); }
-.t-caption2 { font-size: var(--t-caption2); }
-.strong { font-weight: 700; }
-.semibold { font-weight: 600; }
-.sched-time { font-size: var(--t-title1); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
-
-/* The now-playing link in the mini player and on Home: a full-height, 44px-tall target. */
-.np-link { display: flex; flex-direction: column; justify-content: center; min-height: var(--target); color: inherit; text-decoration: none; }
-
-/* Reduce Motion: nothing slides, scales or spins. (The sheet, hero glow drift and MA spinner are handled above.) */
-@media (prefers-reduced-motion: reduce) {
-  .effect, .switch, .switch::after, .hero .glow { transition: none; }
-  .effect:active { transform: none; }
-}
-
-/* Scene icon picker (routines editor): 44px glyph radios; the chosen one is a filled tile, not only a colour change. */
-.field-label { margin: 0 2px var(--s-2); }
-.icon-pick { display: flex; flex-wrap: wrap; gap: var(--s-2); }
-.icon-pick button { width: var(--target); height: var(--target); display: grid; place-items: center; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); }
-.icon-pick button svg { width: 22px; height: 22px; }
-.icon-pick button[aria-checked="true"] { background: var(--text); color: var(--on-text); border-color: var(--text); }
-
-/* Materials: glass only on the control layer, with the -webkit- prefix for iOS 17 and earlier. */
-@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .nav, .mini { -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
-  .hero .power { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-}
-
-/* Effect tiles: light colour pairs get dark ink; pairs no single ink can serve get a label plate (light.js effectInk). */
-.effect:not(.ink-dark) { text-shadow: var(--shadow-ink); }
-.effect.ink-dark { --on-effect: var(--on-text); }
-.effect.plate > .lbl, .effect.plate > .num { align-self: flex-start; background: var(--effect-plate); color: var(--knob); text-shadow: none; padding: 1px var(--s-2); border-radius: 8px; }
-
-/* Larger Text: when the view is narrow in rem (accessibility sizes), stack instead of squeezing. */
-/* The containers are .content (topbar and view) and .sheet; each query answers to the nearest one. */
-.content, .sheet { container-type: inline-size; }
+/* Larger Text: when the view is narrow in rem (accessibility sizes), stack instead of squeezing. The containers are
+   .content (toolbar and view) and the panel; each query answers to the nearest one. */
+.content, .panel { container-type: inline-size; }
 @container (max-width: 16rem) {
   .grid.auto, .grid.cols-2 { grid-template-columns: minmax(0, 1fr); }
   .action-row, .action-target.with-stagger { grid-template-columns: minmax(0, 1fr); }
   .action-row > .icon-btn { justify-self: end; }
   .action-row.ma-step > select[data-atype], .action-row.ma-step > :nth-child(2) { grid-column: 1; }
-  .chips { flex-wrap: wrap; overflow: visible; padding-inline-end: 2px; -webkit-mask-image: none; mask-image: none; }
-  .hero { grid-template-areas: "meta meta" "text text" ". power"; }
+  .scroll-row { flex-wrap: wrap; overflow: visible; padding-inline-end: 2px; -webkit-mask-image: none; mask-image: none; }
   .row { flex-wrap: wrap; }
-  .topbar { flex-wrap: wrap; }
-  .brand { flex-basis: calc(100% - var(--s-6)); }
-  .chip.ghost { max-width: calc(100% - var(--s-6)); }
-  .segmented { flex-direction: column; border-radius: var(--radius); }
-  .segmented button { border-radius: var(--radius-sm); }
+  .toolbar { flex-wrap: wrap; }
+  .brand { flex-basis: 100%; }
+  .out-btn { max-width: calc(100cqw - 60px); }
+  .segmented { flex-direction: column; border-radius: var(--radius-card); }
   .transport { flex-wrap: wrap; justify-content: center; }
-}
-
-/* Increase Contrast: stronger hairlines and secondary text, solid bars. */
-@media (prefers-contrast: more) {
-  :root { --line: var(--line-strong); --muted: #c3c9d6; --hairline-glass: var(--line-strong); }
-  .nav, .mini { background: var(--surface); }
-}
-/* Reduce Transparency: no blur anywhere, solid fills. */
-@media (prefers-reduced-transparency: reduce) {
-  .nav, .mini { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .hero .power { background: var(--surface-3); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .vol { grid-template-columns: 1fr; }
+  .btn, .chip, .segmented button, .badge, .option { white-space: normal; }
+  .toolbar .bar-group { min-width: 0; max-width: 100%; }
+  .out-btn { white-space: nowrap; min-width: 0; }
+  .hero-actions > .btn { flex: 1 1 100%; }
 }

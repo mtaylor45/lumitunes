@@ -130,7 +130,7 @@ function libraryBody() {
   else if (l.error) body = `<div class="empty">${esc(l.error)}</div>`;
   else if (!l.items.length) body = '<div class="empty">Nothing in this part of your library yet.</div>';
   else body = `<ul class="list">${l.items.map((it, i) => itemRow(it, `l:${ui.maKind}`, i)).join('')}</ul>`;
-  return `<div class="chips" role="group" aria-label="Library" style="margin-top:12px">${KINDS.map(([k, label]) => `<button class="chip ${ui.maKind === k ? 'active' : ''}" aria-pressed="${ui.maKind === k}" data-act="maKind" data-kind="${k}">${label}</button>`).join('')}</div>${body}`;
+  return `<div class="chips" role="group" aria-label="Library" style="margin-top:12px">${KINDS.map(([k, label]) => `<button class="chip" aria-pressed="${ui.maKind === k}" data-act="maKind" data-kind="${k}">${label}</button>`).join('')}</div>${body}`;
 }
 
 function queueBody() {
@@ -156,7 +156,7 @@ function sheetItem() {
   const sub = [it.artist, it.album].filter(Boolean).join(' · ');
   return `<h3>${esc(it.name)}</h3>${sub ? `<p class="muted" style="margin:-8px 0 10px">${esc(sub)}</p>` : ''}
     ${itemActions(it).map(([mode, label]) => `<button class="option" data-id="${mode}" data-act="maPlay" data-mode="${mode}">${icon(mode === 'radio' ? 'radio' : mode === 'add' ? 'plus' : 'play')}<span class="grow">${label}</span></button>`).join('')}
-    <button class="btn block" style="margin-top:10px" data-act="closeSheet">Cancel</button>`;
+    <button class="btn btn-wide" style="margin-top:10px" data-act="closeSheet">Cancel</button>`;
 }
 
 // ------------------------------------------------------------------ search and library requests

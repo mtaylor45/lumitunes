@@ -315,8 +315,13 @@ function shellList() {
   return [...m[1].matchAll(/(['"])(.*?)\1/g)].map((x) => x[2]);
 }
 
-test('sw.js uses cache lumitunes-v5 (S04 bumped it for ma-music.js, About for about.js)', () => {
-  assert.match(read(path.join(PUBLIC, 'sw.js')), /const\s+CACHE\s*=\s*['"]lumitunes-v5['"]/);
+test('sw.js uses cache lumitunes-v6 (bumped for the Liquid Glass shell: lightwright.css, lightwright-ui.js, sprite.svg)', () => {
+  assert.match(read(path.join(PUBLIC, 'sw.js')), /const\s+CACHE\s*=\s*['"]lumitunes-v6['"]/);
+});
+
+test('sw.js SHELL caches the Lightwright files and the icon sprite that index.html and icons.js load', () => {
+  const shell = new Set(shellList());
+  for (const need of ['/lightwright.css', '/lightwright-ui.js', '/icons/sprite.svg']) assert.ok(shell.has(need), `SHELL lacks ${need}`);
 });
 
 test('sw.js SHELL lists /js/views/ma.js (S03 A14)', () => {
@@ -346,7 +351,14 @@ test('index.html loads app.js as a module', () => {
   const app = tags.filter((t) => /\bsrc=["']\/?app\.js["']/.test(t));
   assert.equal(app.length, 1, 'expected exactly one app.js script tag');
   assert.match(app[0], /\btype=["']module["']/);
-  assert.equal(tags.filter((t) => !/\btype=["']module["']/.test(t) && /\bsrc=/.test(t)).length, 0, 'no classic scripts');
+  // One classic script only: lightwright-ui.js, in <head> before the stylesheets, so theme, glass and motion are set
+  // on <html> before the first paint. It has no imports and touches nothing but <html> and its own helpers.
+  const classic = tags.filter((t) => !/\btype=["']module["']/.test(t) && /\bsrc=/.test(t));
+  assert.deepEqual(classic, ['<script src="/lightwright-ui.js">'], 'the only classic script is lightwright-ui.js');
+  const head = html.slice(0, html.indexOf('</head>'));
+  assert.ok(head.indexOf('lightwright-ui.js') >= 0 && head.indexOf('lightwright-ui.js') < head.indexOf('lightwright.css'), 'lightwright-ui.js runs before the CSS');
+  assert.ok(head.indexOf('/lightwright.css') < head.indexOf('/app.css'), 'app.css loads after lightwright.css (Lightwright: new CSS last)');
+  assert.doesNotMatch(read(path.join(PUBLIC, 'lightwright-ui.js')), /\bimport\b|\bfetch\(|XMLHttpRequest|https?:\/\//, 'no network, no modules');
 });
 
 test('app.js is a thin entry: no view code remains in it', () => {
@@ -965,7 +977,9 @@ test('S04 M6: roving focus for the source toggle and MA tabs', async () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// HIG pass (docs/HIG_CHANGES.md). Phase 1: tokens and foundations.
+// Liquid Glass pass (Lightwright style guide; docs/LIQUID_GLASS.md). Replaces the HIG pass's CSS checks: the same
+// guarantees (tokens only, text styles, glass only on controls, 44px targets, Reduce Motion, colour never alone),
+// stated against lightwright.css + app.css.
 const CSS_FILE = path.join(PUBLIC, 'app.css');
 /** Every declaration of a stylesheet with its enclosing preludes (outermost first). Comments are blanked. */
 export function cssDecls(css) {
@@ -978,142 +992,221 @@ export function cssDecls(css) {
   return out;
 }
 const innermostRule = (ctx) => [...ctx].reverse().find((p) => !p.startsWith('@')) ?? '';
-const TYPE_PX = { '--t-large': 34, '--t-title1': 28, '--t-title2': 22, '--t-title3': 20, '--t-headline': 17, '--t-body': 17, '--t-callout': 16, '--t-subhead': 15, '--t-footnote': 13, '--t-caption1': 12, '--t-caption2': 11 };
+const LW_FILE = path.join(PUBLIC, 'lightwright.css');
+const bothDecls = () => [...cssDecls(read(LW_FILE)), ...cssDecls(read(CSS_FILE))];
+const GUIDE_PX = { '--t-large': 34, '--t-title1': 28, '--t-title2': 22, '--t-title3': 20, '--t-headline': 17, '--t-body': 17, '--t-callout': 16, '--t-subhead': 15, '--t-footnote': 13, '--t-caption': 12, '--t-tab': 11 };
+const lwStub = (vals = {}) => { const set = []; const LW = { get: (k) => vals[k] ?? { theme: 'night', glass: 'clear', motion: 'auto' }[k], set: (k, v) => set.push([k, v]) }; return { LW, set }; };
 
-test('HIG colour: hex literals appear only in :root token definitions (and their media-query overrides)', () => {
-  const bad = cssDecls(read(CSS_FILE)).filter((d) => /#[0-9a-f]{3,8}\b/i.test(d.value) && !(innermostRule(d.ctx) === ':root' && d.prop.startsWith('--')));
-  assert.deepEqual(bad.map((d) => `${d.ctx.join(' > ')} { ${d.prop}: ${d.value} }`), []);
+test('Liquid Glass tokens: night and day define the same tokens, and so do their Increase Contrast blocks', () => {
+  const decls = cssDecls(read(LW_FILE));
+  const props = (ctx) => decls.filter((d) => d.ctx.join(' > ') === ctx && d.prop.startsWith('--')).map((d) => d.prop).sort();
+  const night = props(':root, [data-theme="night"]');
+  const day = props('[data-theme="day"]');
+  assert.ok(night.length >= 35, `${night.length} night tokens`);
+  assert.deepEqual(day, night, 'day defines every night token');
+  assert.deepEqual(props('@media (prefers-contrast: more) > :root, [data-theme="night"]'), night, 'Increase Contrast (night)');
+  assert.deepEqual(props('@media (prefers-contrast: more) > [data-theme="day"]'), night, 'Increase Contrast (day)');
+  for (const t of ['--ground', '--surface', '--ink', '--ink-2', '--line-control', '--focus', '--stage', '--on-stage', '--live', '--stop-fill', '--on-stop', '--stop-ink', '--glass-fill', '--glass-solid']) assert.ok(night.includes(t), `missing ${t}`);
+  // The product line re-tints the app; Lumitunes is the light line.
+  assert.ok(decls.some((d) => d.ctx.join() === ':root, [data-line="light"]' && d.prop === '--tint-fill' && d.value === 'var(--light-fill)'));
+  assert.match(read(path.join(PUBLIC, 'index.html')), /<html lang="en" data-line="light" data-theme="night" data-glass="clear">/);
 });
 
-test('HIG colour: the named tokens exist, and there is an Increase Contrast block', () => {
+test('Liquid Glass colour: app.css has no colour literal, and every token it reads is defined (or set from JS)', () => {
   const css = read(CSS_FILE);
-  const root = cssDecls(css).filter((d) => d.ctx.length === 1 && d.ctx[0] === ':root').map((d) => d.prop);
-  for (const t of ['--on-text', '--knob', '--scrim', '--glass-nav', '--glass-mini', '--on-effect', '--line-strong']) assert.ok(root.includes(t), `missing token ${t}`);
-  const hc = cssDecls(css).filter((d) => d.ctx[0] === '@media (prefers-contrast: more)');
-  assert.ok(hc.some((d) => d.prop === '--line' && d.value === 'var(--line-strong)'), 'Increase Contrast strengthens --line');
-  assert.ok(hc.some((d) => d.prop === '--muted'), 'Increase Contrast lightens --muted');
-  assert.ok(hc.some((d) => d.ctx[1] === '.nav, .mini' && d.prop === 'background' && d.value === 'var(--surface)'), 'Increase Contrast makes the bars solid');
+  const decls = cssDecls(css);
+  const lit = decls.filter((d) => /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|\b(white|black|red|green|blue|gray|grey|yellow|orange|purple|pink)\b/i.test(d.value));
+  assert.deepEqual(lit.map((d) => `${d.ctx.join(' > ')} { ${d.prop}: ${d.value} }`), []);
+  const defined = new Set(bothDecls().filter((d) => d.prop.startsWith('--')).map((d) => d.prop));
+  const fromJs = new Set(['--fx1', '--fx2', '--mini-h', '--top-h', '--v', '--track']); // render.js, app.js, lightwright-ui.js
+  const used = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1]);
+  const unknown = [...new Set(used.filter((v) => !defined.has(v) && !fromJs.has(v)))];
+  assert.deepEqual(unknown, [], 'app.css reads only real tokens');
+  // The guide's file is the only place with raw colours outside the stage.
+  assert.equal(css.includes('!important') ? css.match(/!important/g).length : 0, 1, 'only [hidden] uses !important');
 });
 
-test('HIG type: every font size is a text-style token, in rem, and none is below Caption 2 (11px)', () => {
+test('Liquid Glass colour: effect colours reach the page only on the stage, sanitised', async () => {
+  const { core, viewMods } = await load();
+  const L = viewMods['js/views/light.js'];
+  assert.equal(L.stageColor('#AbCdEf'), '#abcdef');
+  for (const bad of ['red', '#fff', 'url(x)', '#123456;background:url(x)', '"><script>', null, undefined, 42]) assert.equal(L.stageColor(bad), '#ffffff', String(bad));
+  core.setState(singleUnitState(maFixture({})));
+  const e = { n: 1, name: 'Evil', colors: ['#000000;background:url(//x)', '"><img src=x onerror=alert(1)>'] };
+  const tile = L.effectTile(e, { pressed: false });
+  assert.doesNotMatch(tile, /url\(|onerror|<img/);
+  assert.match(tile, /<span class="art" style="background:linear-gradient\(135deg, #ffffff, #ffffff\)"><\/span>/);
+  // Hex literals in the front-end JS: only the stage fallbacks.
+  const hexIn = (f) => (read(path.join(PUBLIC, f)).match(/'#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})'/gi) ?? []);
+  for (const f of jsFiles().map(rel)) {
+    const allowed = { 'js/target.js': ["'#ffffff'", "'#888888'"], 'js/views/light.js': ["'#ffffff'"] }[f] ?? [];
+    assert.deepEqual([...new Set(hexIn(`${f}`))].filter((h) => !allowed.includes(h)), [], `${f} has a colour literal`);
+  }
+  for (const f of jsFiles()) assert.doesNotMatch(read(f), /style="[^"]*\bcolor:/, `${rel(f)} sets a colour inline`);
+  // The theme hook names stage variables, not interface ones.
+  const src = read(path.join(PUBLIC, 'js', 'render.js'));
+  assert.match(src, /setProperty\('--fx1', c1\)/);
+  assert.doesNotMatch(src, /setProperty\('--c1'/);
+});
+
+test('Liquid Glass type: text-style tokens in rem on a 16px root; every font size is a token; Dynamic Type on iOS', () => {
   const decls = cssDecls(read(CSS_FILE));
-  for (const [tok, px] of Object.entries(TYPE_PX)) {
+  for (const [tok, px] of Object.entries(GUIDE_PX)) {
     const d = decls.find((x) => x.ctx.join() === ':root' && x.prop === tok);
     assert.ok(d, `missing ${tok}`);
     const rem = /^([\d.]+)rem$/.exec(d.value);
     assert.ok(rem, `${tok} is in rem (${d.value})`);
-    assert.ok(Math.abs(Number(rem[1]) * 17 - px) < 0.05, `${tok} is ${px}px at a 17px Body (${d.value})`);
-    assert.ok(Number(rem[1]) * 17 >= 10.99, `${tok} is below Caption 2`);
+    assert.ok(Math.abs(Number(rem[1]) * 16 - px) < 0.05, `${tok} is ${px}px at a 16px root (${d.value})`);
+    assert.ok(Number(rem[1]) * 16 >= 10.99, `${tok} is below the 11px floor`);
   }
-  const allowed = (d) => innermostRule(d.ctx) === ':root' || /^var\(--t-[a-z0-9]+\)$/.test(d.value) || d.value === 'inherit'
-    || (innermostRule(d.ctx) === 'html' && (d.value === '106.25%' || d.value === '-apple-system-body'));
+  const allowed = (d) => innermostRule(d.ctx) === ':root' || /^var\(--t-[a-z0-9]+\)$/.test(d.value) || d.value === 'inherit' || d.value === '.92em'
+    || d.value === 'min(var(--t-tab), 16px)' || (innermostRule(d.ctx) === 'html' && (d.value === '100%' || d.value === '-apple-system-body'));
   const bad = decls.filter((d) => (d.prop === 'font-size' || d.prop === 'font') && !allowed(d));
   assert.deepEqual(bad.map((d) => `${innermostRule(d.ctx)} { ${d.prop}: ${d.value} }`), []);
-  // The root follows Dynamic Type on iOS and is 17px elsewhere.
-  assert.ok(decls.some((d) => d.ctx.some((c) => c.includes('-apple-system-body')) && d.prop === 'font' && d.value === '-apple-system-body'));
-  assert.ok(decls.some((d) => d.ctx.join() === 'html' && d.prop === 'font-size' && d.value === '106.25%'));
+  assert.ok(decls.some((d) => d.ctx.some((c) => c.includes('-apple-system-body') && c.includes('-webkit-touch-callout')) && d.prop === 'font' && d.value === '-apple-system-body'), 'iOS root follows Dynamic Type');
+  assert.ok(decls.some((d) => d.ctx.join() === 'html' && d.prop === 'font-size' && d.value === '100%'));
+  // The guide's own text styles: no uppercase anywhere, and nothing under 11px.
+  for (const d of bothDecls()) {
+    assert.notEqual(d.value, 'uppercase', `${d.ctx.join(' > ')} uppercases text`);
+    const r = /^(?:\d+ )?([\d.]+)rem\//.exec(d.prop === 'font' ? d.value : '');
+    if (r) assert.ok(Number(r[1]) * 16 >= 10.99, `${d.ctx.join()} font ${d.value}`);
+  }
 });
 
-test('HIG type: views carry no inline font styles', () => {
-  for (const f of jsFiles()) assert.doesNotMatch(read(f), /font-size|font-weight/, `${rel(f)} sets a font inline`);
+test('Liquid Glass type: views carry no inline font styles and no all-caps labels', () => {
+  for (const f of jsFiles()) assert.doesNotMatch(read(f), /font-size|font-weight|text-transform/, `${rel(f)} sets a font inline`);
+  for (const f of jsFiles()) assert.doesNotMatch(read(f), /<span class="badge[^"]*">[A-Z]{2,}[A-Z ]*<\/span>|>\s*(ON DEVICE|NEW|LIVE|PLAYING|DEFAULT|SELECTED)\s*</, `${rel(f)} has an all-caps label`);
 });
 
-test('HIG materials: blur only on the control layer, always prefixed and feature-gated, and off with Reduce Transparency', () => {
-  const decls = cssDecls(read(CSS_FILE));
+test('Liquid Glass materials: blur only on .glass/.glass-thick, gated and prefixed, and off for Solid, Reduce Transparency and Increase Contrast', () => {
+  assert.doesNotMatch(read(CSS_FILE), /backdrop-filter/, 'app.css adds no blur of its own');
+  const decls = cssDecls(read(LW_FILE));
   const blurs = decls.filter((d) => /backdrop-filter$/.test(d.prop) && d.value !== 'none');
-  assert.ok(blurs.length >= 4);
+  assert.equal(blurs.length, 4);
   for (const d of blurs) {
-    assert.ok(d.ctx.some((c) => c.startsWith('@supports')), `${d.ctx.join(' > ')} blurs outside @supports`);
-    assert.ok(['.nav, .mini', '.hero .power'].includes(innermostRule(d.ctx)), `blur on ${innermostRule(d.ctx)}`);
+    assert.ok(d.ctx[0].startsWith('@supports'), `${d.ctx.join(' > ')} blurs outside @supports`);
+    assert.ok(['.glass', '.glass-thick'].includes(innermostRule(d.ctx)), `blur on ${innermostRule(d.ctx)}`);
   }
-  for (const sel of ['.nav, .mini', '.hero .power']) {
-    const props = blurs.filter((d) => innermostRule(d.ctx) === sel).map((d) => d.prop).sort();
-    assert.deepEqual(props, ['-webkit-backdrop-filter', 'backdrop-filter'], `${sel} has both prefixes`);
+  for (const ctx0 of ['@media (prefers-reduced-transparency: reduce)', '@media (prefers-contrast: more)', null]) {
+    const off = decls.filter((d) => (ctx0 ? d.ctx[0] === ctx0 : d.ctx.length === 1) && /glass/.test(innermostRule(d.ctx)) && /backdrop-filter$/.test(d.prop) && d.value === 'none');
+    assert.deepEqual(off.map((d) => d.prop).sort(), ['-webkit-backdrop-filter', 'backdrop-filter'], `blur off for ${ctx0 ?? '[data-glass="solid"]'}`);
   }
-  const rt = decls.filter((d) => d.ctx[0] === '@media (prefers-reduced-transparency: reduce)');
-  for (const sel of ['.nav, .mini', '.hero .power']) {
-    for (const p of ['-webkit-backdrop-filter', 'backdrop-filter']) assert.ok(rt.some((d) => d.ctx[1] === sel && d.prop === p && d.value === 'none'), `${sel} ${p} off`);
-  }
-  // Order matters: the override comes after the blur it switches off.
-  const css = read(CSS_FILE);
-  assert.ok(css.lastIndexOf('prefers-reduced-transparency') > css.lastIndexOf('backdrop-filter: blur'));
+  // Glass surfaces are fixed controls: sidebar, tab bar, toolbar group, capsule, panel. Never in view content.
+  const html = read(path.join(PUBLIC, 'index.html'));
+  const glass = [...html.matchAll(/<(\w+)[^>]*class="(glass(?:-thick)?)\b[^"]*"[^>]*>/g)].map((m) => `${m[2]} ${(/id="([^"]+)"/.exec(m[0]) ?? [, /class="([^"]+)"/.exec(m[0])[1]])[1]}`);
+  assert.deepEqual(glass, ['glass side', 'glass glass bar-group', 'glass mini', 'glass nav', 'glass-thick sheet']);
+  for (const f of jsFiles()) assert.doesNotMatch(read(f), /class="[^"]*\bglass\b/, `${rel(f)} puts glass in content`);
+  // At most four at once: the sidebar is hidden on phones, the tab bar on wide screens.
+  const app = cssDecls(read(CSS_FILE));
+  assert.ok(app.some((d) => d.ctx.join() === '.sidebar' && d.prop === 'display' && d.value === 'none'));
+  assert.ok(app.some((d) => d.ctx.join() === '@media (min-width: 900px),.sidebar' && d.prop === 'display' && d.value === 'flex'));
+  assert.ok(app.some((d) => d.ctx.join() === '@media (min-width: 900px),.tabbar, .gear' && d.prop === 'display' && d.value === 'none'));
 });
 
-test('HIG colour: every default effect tile label is at least 4.5:1', async () => {
-  const { viewMods } = await load();
-  const L = viewMods['js/views/light.js'];
-  assert.equal(typeof L.effectInk, 'function', 'light.js exports effectInk');
-  const effects = deviceDefaults('main').effects;
-  assert.equal(effects.length, 10);
-  for (const e of effects) {
-    const r = L.effectInk(e.colors);
-    assert.ok(r.ratio >= 4.5, `#${e.n} ${e.colors} ${r.ink}${r.plate ? '+plate' : ''} is ${r.ratio.toFixed(2)}:1`);
-    // Recompute independently of effectInk: the ink it chose, over every point of the gradient.
-    const samples = L.gradientSamples(e.colors);
-    const ink = r.ink === 'dark' ? L.INK_DARK : L.INK_LIGHT;
-    const bgs = r.plate ? samples.map((c) => c.map((v) => v * (1 - L.PLATE_ALPHA))) : samples;
-    assert.ok(Math.min(...bgs.map((c) => L.contrast(ink, c))) >= 4.5, `#${e.n} recomputed`);
+test('Liquid Glass: one tinted button per view and per sheet, in every fixture', async () => {
+  const { core, renderMod } = await load();
+  const tinted = (html) => count(html, /class="[^"]*\b(btn-prominent|play-btn)\b/g);
+  const fixtures = { single: () => singleUnitState(maFixture({})), multi: multiUnitState, maMode: () => s04State(), maOff: () => singleUnitState({ enabled: false }) };
+  const over = [];
+  for (const [name, make] of Object.entries(fixtures)) {
+    const st = make();
+    st.player.current = { id: 'x', title: 'T' }; st.scenes.push({ id: 'x2', name: 'Two', icon: 'tree', actions: [] });
+    core.setState(st); resetMaUi(core.ui); core.ui.target = null;
+    for (const route of [...ROUTES, 'about', 'devices']) {
+      for (const tab of route === 'music' ? ['library', 'sources', 'radio', 'queue'] : [null]) {
+        if (tab) core.ui.tab = tab;
+        globalThis.location.hash = `#${route}`;
+        const n = tinted(renderMod.viewHtml(route));
+        if (n > 1) over.push(`${name}/${route}${tab ? `/${tab}` : ''}: ${n}`);
+      }
+    }
+    for (const sh of [{ type: 'timer' }, { type: 'output' }, { type: 'effect', n: 1 }, { type: 'editor', kind: 'scenes', draft: { id: 'a', name: 'A', icon: 'tree', actions: [], days: [] } }, { type: 'switcher' }, { type: 'confirmUpdate' }]) {
+      const n = tinted(renderMod.sheetHtml(sh));
+      if (n > 1) over.push(`${name}/sheet ${sh.type}: ${n}`);
+    }
   }
-  // Known light pairs get dark ink (the audit's 1.3:1 and 1.6:1 cases).
-  assert.equal(L.effectInk(['#f5ded7', '#f6b59d']).ink, 'dark');
-  assert.equal(L.effectInk(['#f5cf14', '#9ec927']).ink, 'dark');
+  assert.deepEqual(over, []);
+  // Home and Light: the tinted one is the power button.
+  core.setState(singleUnitState(maFixture({})));
+  for (const r of ['home', 'light']) assert.match(renderMod.viewHtml(r), /class="btn btn-prominent btn-lg power" data-act="power"/);
 });
 
-test('HIG colour: user-edited effect colours always get a readable label, and the tile markup carries it', async () => {
+test('Liquid Glass hero: name, state in words with an icon, a stage strip, then the actions; no level marker', async () => {
   const { core, viewMods } = await load();
   const L = viewMods['js/views/light.js'];
-  let seed = 7;
-  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const hex = () => `#${Array.from({ length: 3 }, () => Math.floor(rnd() * 256).toString(16).padStart(2, '0')).join('')}`;
-  for (const pair of [['#000000', '#ffffff'], ['#ffffff', '#ffffff'], ['#808080', '#808080'], ['#fff', '#000'], ['bogus', '#123456'], [], ...Array.from({ length: 400 }, () => [hex(), hex()])]) {
-    const r = L.effectInk(pair);
-    assert.ok(r.ratio >= 4.5, `${pair}: ${r.ratio}`);
-  }
-  core.setState(singleUnitState(maFixture({})));
-  const st = core.S;
-  st.devices[0].effects[0].colors = ['#000000', '#ffffff'];
-  const tile = L.effectTile(st.devices[0].effects[0], { pressed: false });
-  assert.match(tile, /class="effect[^"]*\bplate\b/);
-  assert.match(tile, /<span class="lbl">/);
-  assert.match(L.effectTile({ n: 8, name: 'x', colors: ['#f5ded7', '#f6b59d'] }, { pressed: false }), /class="effect ink-dark"/);
-});
-
-// Phase 2: the shell.
-test('HIG layout: the power button sits bottom-trailing in the hero grid, after the title in the DOM', async () => {
-  const { core, viewMods } = await load();
-  core.setState(singleUnitState(maFixture({})));
-  const hero = viewMods['js/views/light.js'].heroCard();
-  const iText = hero.indexOf('class="hero-text"'); const iPower = hero.indexOf('class="power"'); const iMeta = hero.indexOf('class="meta"');
-  assert.ok(iText > 0 && iText < iPower && iPower < iMeta, 'DOM order: title and state, power, chips');
-  assert.match(hero, /class="power" data-act="power" aria-label="Turn light (on|off)" aria-pressed="(true|false)"/, 'power keeps its label and state');
+  const st = singleUnitState(maFixture({}));
+  core.setState(st);
+  st.devices[0].light.on = false;
+  let hero = L.heroCard();
+  const at = (s) => hero.indexOf(s);
+  assert.ok(at('id="heroName"') > 0 && at('id="heroName"') < at('class="status') && at('class="status') < at('hero-strip') && at('hero-strip') < at('data-act="power"'), 'DOM order');
+  assert.match(hero, /aria-labelledby="heroName"/);
+  assert.match(hero, /<span>Lights off<\/span>/);
+  assert.match(hero, /<span>Turn on<\/span>/);
+  assert.match(hero, /class="strip strip-lg hero-strip" aria-hidden="true"/);
+  assert.equal(count(hero, /<i class="off"><\/i>/g), L.STRIP_SEGMENTS, 'off: every segment unlit');
+  assert.doesNotMatch(hero, /class="mark"|<input/, 'no level marker or level input: Lumitunes does not know a level');
+  st.devices[0].light = { ...st.devices[0].light, on: true, effect: 1 };
+  hero = L.heroCard();
+  assert.match(hero, /class="status status-live hero-state">/);
+  assert.match(hero, /<span>Turn off<\/span>/);
+  assert.equal(count(hero, /<i class="lit" style="background:#[0-9a-f]{6}"><\/i>/g), L.STRIP_SEGMENTS);
+  // Groups: one share of the strip per device, lit or not.
+  const u = (on) => ({ light: { on, effect: 1 }, effects: [{ colors: ['#ff0000', '#0000ff'] }] });
+  const segs = L.stripSegments([u(true), u(false)]);
+  assert.equal(segs.length, L.STRIP_SEGMENTS);
+  assert.ok(segs.slice(0, 12).every(Boolean) && segs.slice(12).every((c) => c === null), 'half lit, half unlit');
+  assert.equal(segs[0], '#ff0000'); assert.equal(segs[11], '#0000ff');
+  assert.deepEqual(L.stripSegments([]), Array(L.STRIP_SEGMENTS).fill(null));
   const decls = cssDecls(read(CSS_FILE));
-  const power = decls.filter((d) => d.ctx.join() === '.hero .power');
-  assert.ok(!power.some((d) => d.prop === 'position'), 'power is not absolutely positioned');
-  assert.ok(power.some((d) => d.prop === 'grid-area' && d.value === 'power'));
-  assert.ok(Number(power.find((d) => d.prop === 'width').value.replace('px', '')) >= 56, 'power is at least 56px');
-  assert.ok(decls.some((d) => d.ctx.join() === '.hero' && d.prop === 'grid-template-areas' && /"meta meta" "text power"/.test(d.value)));
+  assert.ok(decls.some((d) => d.ctx.join() === '.hero' && d.prop === 'display' && d.value === 'grid'));
+  assert.ok(!decls.some((d) => /^\.hero/.test(innermostRule(d.ctx)) && d.prop === 'position' && d.value === 'absolute'), 'nothing in the hero is absolutely positioned');
 });
 
-test('HIG layout: content, mini player and toast spacing come from the measured mini player height', async () => {
+test('Liquid Glass effect tiles: the scene pattern (art on the stage, name on the surface), Playing in words', async () => {
+  const { core, viewMods } = await load();
+  const L = viewMods['js/views/light.js'];
+  core.setState(singleUnitState(maFixture({})));
+  const e = core.S.devices[0].effects[2];
+  const idle = L.effectTile(e, { pressed: false });
+  assert.match(idle, /^<button class="scene effect" data-act="effect" data-n="3" aria-pressed="false">/);
+  assert.match(idle, /<span class="cap"><b>[^<]+<\/b>/);
+  const on = L.effectTile(e, { pressed: true, effect: 3 });
+  assert.match(on, /aria-pressed="true"/);
+  assert.match(on, /<span class="status status-live"><svg class="i" aria-hidden="true">[^]*?<\/svg><span>Playing<\/span><\/span>/);
+  core.ui.editEffects = true;
+  assert.match(L.effectTile(e, { pressed: false }), /data-act="editEffect"[^>]*aria-label="Edit /);
+  core.ui.editEffects = false;
+  const lw = cssDecls(read(LW_FILE));
+  assert.ok(lw.some((d) => d.ctx.join() === '.scene[aria-pressed="true"]' && d.prop === 'box-shadow'), 'the playing tile has a ring as well as the word');
+});
+
+test('Liquid Glass layout: content, capsule and toast clear the dock by the measured capsule height', async () => {
   const decls = cssDecls(read(CSS_FILE));
   const val = (sel, prop) => decls.filter((d) => innermostRule(d.ctx) === sel && d.prop === prop).map((d) => d.value);
-  assert.ok(val('.content', 'padding').every((v) => /var\(--nav-space\) \+ var\(--mini-h, 0px\)/.test(v)), 'content pads by tab bar + mini player');
-  assert.match(val('.toast', 'bottom')[0], /var\(--nav-space\) \+ var\(--mini-h, 0px\) \+ var\(--s-4\)/);
-  assert.doesNotMatch(read(CSS_FILE), /\+ 90px|\+ 84px/, 'no fixed guesses left');
+  assert.ok(val('.content', 'padding').length && val('.content', 'padding').every((v) => /var\(--dock-space\) \+ var\(--mini-h, 0px\)/.test(v)), 'content pads by dock + capsule');
+  assert.match(val('.toast', 'bottom')[0], /var\(--dock-space\) \+ var\(--mini-h, 0px\) \+ var\(--space-4\)/);
+  assert.doesNotMatch(read(CSS_FILE), /\+ 90px|\+ 84px/, 'no fixed guesses');
+  for (const [tok, v] of [['--bar-h', '62px'], ['--side-w', '248px'], ['--panel-w', '372px']]) assert.ok(decls.some((d) => d.ctx.join() === ':root' && d.prop === tok && d.value === v), `${tok} is ${v}`);
+  assert.ok(cssDecls(read(LW_FILE)).some((d) => d.ctx.join() === '.tabbar' && d.prop === 'height' && d.value === '62px'));
   const { renderMod } = await load();
   assert.equal(typeof renderMod.syncMiniHeight, 'function');
   assert.match(read(path.join(PUBLIC, 'app.js')), /resize[^\n]*syncMiniHeight\(\)/, 'remeasured on resize');
+  // Panel: modal sheet on phones and at 900-1199px, beside the page at ≥1200px.
+  assert.equal(renderMod.BESIDE_QUERY, '(min-width: 1200px)');
+  assert.ok(decls.some((d) => d.ctx.join() === '@media (min-width: 1200px),.app.with-panel .content' && d.prop === 'margin-inline-end'), 'the page makes room for the panel');
+  assert.ok(decls.some((d) => d.ctx.join() === '@media (min-width: 900px),.panel' && d.prop === 'width' && d.value === 'var(--panel-w)'));
 });
 
-test('HIG layout: chip rows fade at the trailing edge and wrap at accessibility text sizes', () => {
+test('Liquid Glass layout: button rows fade at the trailing edge and wrap at accessibility text sizes', () => {
   const decls = cssDecls(read(CSS_FILE));
-  const chips = decls.filter((d) => d.ctx.join() === '.chips');
-  assert.ok(chips.some((d) => d.prop === 'mask-image') && chips.some((d) => d.prop === '-webkit-mask-image'));
-  const cq = decls.filter((d) => d.ctx[0]?.startsWith('@container') && d.ctx[1] === '.chips');
+  const row = decls.filter((d) => d.ctx.join() === '.scroll-row');
+  assert.ok(row.some((d) => d.prop === 'mask-image') && row.some((d) => d.prop === '-webkit-mask-image'));
+  const cq = decls.filter((d) => d.ctx[0]?.startsWith('@container') && d.ctx[1] === '.scroll-row');
   assert.ok(cq.some((d) => d.prop === 'flex-wrap' && d.value === 'wrap'));
   assert.ok(cq.some((d) => d.prop === 'mask-image' && d.value === 'none'));
   assert.match(decls.find((d) => d.ctx[0]?.startsWith('@container')).ctx[0], /max-width: \d+rem/, 'the query is in rem, so it follows the text size');
-  assert.ok(decls.some((d) => d.ctx.join() === '.content, .sheet' && d.prop === 'container-type' && d.value === 'inline-size'), 'the page and the sheet are both containers');
+  assert.ok(decls.some((d) => d.ctx.join() === '.content, .panel' && d.prop === 'container-type' && d.value === 'inline-size'), 'the page and the panel are both containers');
   assert.ok(decls.some((d) => d.ctx[0]?.startsWith('@container') && d.ctx[1] === '.action-row, .action-target.with-stagger'), 'editor step rows stack');
 });
 
@@ -1199,23 +1292,28 @@ test('HIG a11y: every button and link in every view and sheet has an accessible 
   assert.equal(unnamedControls(`<button data-act="x"><svg aria-hidden="true"><path/></svg></button><a href="#">${'<span class="sr">ok</span>'}</a>`).length, 1);
 });
 
-test('HIG a11y: controls meet 44x44, with small visuals growing their hit area instead', () => {
-  const decls = cssDecls(read(CSS_FILE));
-  const get = (sel, prop, ctx0) => decls.filter((d) => innermostRule(d.ctx) === sel && d.prop === prop && (ctx0 === undefined ? d.ctx.length === 1 : d.ctx[0] === ctx0)).map((d) => d.value);
-  assert.deepEqual(get(':root', '--target'), ['44px']);
-  const is44 = (v) => v === 'var(--target)' || /^(4[4-9]|[5-9]\d)px$/.test(v);
-  for (const [sel, prop] of [['.chip', 'min-height'], ['.segmented button', 'min-height'], ['.days button', 'min-width'], ['.days button', 'min-height'], ['input[type="range"]', 'height'], ['.btn', 'min-height'], ['.icon-btn', 'width'], ['.icon-btn', 'height'], ['.np-link', 'min-height']]) {
+test('Liquid Glass a11y: controls meet 44x44, with small visuals growing their hit area instead', () => {
+  const decls = bothDecls();
+  const get = (sel, prop) => decls.filter((d) => innermostRule(d.ctx) === sel && d.prop === prop && d.ctx.length === 1).map((d) => d.value);
+  const atLeast = (v, n) => { const m = /^(\d+)px$/.exec(v); return !!m && Number(m[1]) >= n; };
+  for (const [sel, prop, n] of [['.btn', 'min-height', 44], ['.icon-btn', 'width', 44], ['.icon-btn', 'height', 44], ['.chip', 'min-height', 44], ['.switch', 'height', 44], ['.switch', 'width', 44],
+    ['.slider', 'height', 44], ['.input', 'min-height', 44], ['.days button', 'min-width', 44], ['.days button', 'min-height', 44], ['.icon-pick button', 'width', 44], ['.icon-pick button', 'height', 44],
+    ['.np-link', 'min-height', 44], ['.option', 'min-height', 44], ['.list > li', 'min-height', 56], ['.tabbar', 'height', 62], ['.stop-btn', 'width', 62], ['.stop-btn', 'height', 62]]) {
     const v = get(sel, prop);
-    assert.ok(v.length && v.every(is44), `${sel} ${prop}: ${v}`);
+    assert.ok(v.length && v.every((x) => atLeast(x, n)), `${sel} ${prop}: ${v}`);
+  }
+  // A 38px segment grows to 44 with an overlay: 38 + 3 + 3.
+  assert.deepEqual(get('.segmented button', 'min-height'), ['38px']);
+  assert.deepEqual(get('.segmented button::after', 'inset'), ['-3px 0']);
+  // Smaller targets only for a fine pointer (mouse), never on touch.
+  for (const d of decls.filter((x) => /^(min-height|width|height)$/.test(x.prop) && /^3\dpx$/.test(x.value) && /\.(chip|btn|icon-btn)\b/.test(innermostRule(x.ctx)))) {
+    assert.equal(d.ctx[0], '@media (pointer: fine)', `${d.ctx.join(' > ')} shrinks a touch target`);
   }
   assert.ok(decls.some((d) => d.ctx.join() === '.days' && d.prop === 'flex-wrap' && d.value === 'wrap'), 'day buttons wrap rather than shrink');
-  // The 32px switch grows to 44 with an overlay: 32 + 6 + 6.
-  assert.deepEqual(get('.switch::before', 'inset'), ['-6px 0']);
-  assert.deepEqual(get('input[type="range"]::-webkit-slider-thumb', 'width'), ['28px']);
   for (const f of jsFiles()) assert.doesNotMatch(read(f), /min-height:\s*3\dpx/, `${rel(f)} shrinks a target inline`);
 });
 
-test('HIG a11y: error toasts persist until dismissed, confirmations stay at least 5 s', async () => {
+test('Liquid Glass a11y: error toasts persist, confirmations stay at least 5 s, and Stop offers a way back', async () => {
   const { core } = await load();
   assert.equal(typeof core.toastPolicy, 'function');
   assert.deepEqual(core.toastPolicy(true), { role: 'alert', timeout: null, dismissible: true });
@@ -1223,32 +1321,92 @@ test('HIG a11y: error toasts persist until dismissed, confirmations stay at leas
   assert.equal(info.role, 'status'); assert.equal(info.dismissible, false);
   assert.ok(info.timeout >= 5000, `confirmations last ${info.timeout} ms`);
   const html = read(path.join(PUBLIC, 'index.html'));
-  assert.match(html, /<div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toastMsg"><\/span><button type="button" class="icon-btn toast-x" id="toastClose" aria-label="Dismiss" hidden>/);
+  assert.match(html, /<div class="toast lw" id="toast" role="status" aria-live="polite" hidden><span id="toastMsg"><\/span><button type="button" class="btn toast-act" id="toastAction" hidden><\/button><button type="button" class="icon-btn toast-x" id="toastClose" aria-label="Dismiss" hidden>/);
   const app = read(path.join(PUBLIC, 'app.js'));
   assert.match(app, /const errBefore = errorToastId\(\);[^\n]*\n\s*try \{ await fn\(el\.dataset, el\); clearErrorToast\(errBefore\); \}/, 'a successful action clears the earlier error');
   const src = read(path.join(PUBLIC, 'js', 'core.js'));
   for (const ev of ['pointerenter', 'focusin', 'pointerleave', 'focusout']) assert.match(src, new RegExp(`addEventListener\\('${ev}'`), `toast timer reacts to ${ev}`);
+  // A toast with an action has no timer (it stays until used or dismissed) and shows the close button.
+  assert.match(src, /armToast\(action \? null : pol\.timeout\)/);
+  assert.match(src, /x\.hidden = !\(pol\.dismissible \|\| action\)/);
 });
 
-test('HIG a11y: Reduce Motion covers taps, switches and the hero glow', () => {
-  const rm = cssDecls(read(CSS_FILE)).filter((d) => d.ctx[0] === '@media (prefers-reduced-motion: reduce)');
-  const has = (sel, prop, value) => rm.some((d) => d.ctx[1] === sel && d.prop === prop && d.value === value);
-  assert.ok(has('.effect:active', 'transform', 'none'));
-  assert.ok(has('.effect, .switch, .switch::after, .hero .glow', 'transition', 'none'));
-  assert.ok(has('.hero.on .glow', 'animation', 'none'));
-  assert.ok(has('.sheet', 'animation', 'none'));
-});
-
-test('HIG a11y: status never relies on colour alone, and the sheet is modal', () => {
+test('Liquid Glass Stop: one tap turns every light off and pauses music, and the toast can turn them back on', async () => {
+  const { viewMods, renderMod } = await load();
+  const L = viewMods['js/views/light.js'];
+  assert.equal(typeof renderMod.actions.stopAll, 'function');
   const html = read(path.join(PUBLIC, 'index.html'));
-  assert.match(html, /<span class="conn" id="conn" role="img" aria-label="Connecting"/);
+  assert.match(html, /<button type="button" class="stop-btn" id="stopBtn" data-act="stopAll" aria-label="Stop: lights off and music paused">/);
+  const st = singleUnitState(maFixture({}));
+  st.devices[0].light = { ...st.devices[0].light, on: true, effect: 4 }; st.player.status = 'playing';
+  let p = L.stopPlan(st);
+  assert.deepEqual(p.stop, [['/api/light/power', { on: false }], ['/api/player/toggle', {}]]);
+  assert.deepEqual(p.back, [['/api/light/power', { on: true }], ['/api/light/effect', { n: 4 }], ['/api/player/toggle', {}]]);
+  assert.equal(p.msg, 'Lights off and music paused.');
+  st.devices[0].light.on = false; st.player.status = 'paused';
+  p = L.stopPlan(st);
+  assert.deepEqual(p.stop, [['/api/light/power', { on: false }]], 'still sends off: the device does not report its state');
+  assert.deepEqual(p.back, [], 'nothing to restore, no Turn back on');
+  const m = multiUnitState();
+  m.devices[1].light = { ...m.devices[1].light, on: true, effect: 2 };
+  p = L.stopPlan(m);
+  assert.deepEqual(p.stop, [['/api/actions', { actions: [{ type: 'power', on: false, device: '*' }] }]], 'all devices, whatever the target');
+  assert.deepEqual(p.back, [['/api/actions', { actions: [{ type: 'power', on: true, device: 'roof' }, { type: 'effect', n: 2, device: 'roof' }] }]], 'only what was on comes back');
+  assert.match(read(path.join(PUBLIC, 'js', 'views', 'light.js')), /label: 'Turn back on'/);
+});
+
+test('Liquid Glass a11y: Reduce Motion follows the app switch (default: the device), and covers the panel and toast', () => {
+  const lw = cssDecls(read(LW_FILE));
+  const rm = lw.filter((d) => innermostRule(d.ctx).startsWith('[data-motion="reduce"]'));
+  assert.ok(rm.some((d) => d.prop === 'animation' && d.value === 'none') && rm.some((d) => d.prop === 'transition' && d.value === 'none'));
+  assert.ok(lw.some((d) => d.ctx[0] === '@media (prefers-reduced-motion: reduce)' && /:root:not\(\[data-motion\]\)/.test(d.ctx[1])), 'without the helper, the device setting still applies');
+  const ui = read(path.join(PUBLIC, 'lightwright-ui.js'));
+  assert.match(ui, /root\.dataset\.motion = motion === "auto" \? \(still\.matches \? "reduce" : "full"\) : motion/);
+  // Every animated element is inside .lw, where the rule applies.
+  const html = read(path.join(PUBLIC, 'index.html'));
+  for (const id of ['sheet', 'toast']) assert.match(html, new RegExp(`class="[^"]*\\blw\\b[^"]*" id="${id}"`), `#${id} is .lw`);
+  assert.match(html, /<div class="app lw">/);
+  const app = cssDecls(read(CSS_FILE));
+  assert.ok(app.some((d) => d.ctx.join() === '[data-motion="reduce"] .spinner, [data-motion="reduce"] .ma-dot.busy' && d.prop === 'border-top-color'), 'a stopped spinner shows a full ring');
+  assert.ok(app.some((d) => innermostRule(d.ctx).includes('[data-motion="reduce"] .effect:active') && d.prop === 'transform' && d.value === 'none'));
+});
+
+test('Liquid Glass a11y: connection status is a word and an icon; the panel is modal except beside the page', () => {
+  const html = read(path.join(PUBLIC, 'index.html'));
+  assert.match(html, /<span class="status status-error" id="conn" role="status" hidden><\/span>/);
   const app = read(path.join(PUBLIC, 'app.js'));
-  assert.match(app, /setAttribute\('aria-label', on \? 'Connected' : 'Reconnecting'\)/);
-  const decls = cssDecls(read(CSS_FILE));
-  assert.ok(decls.some((d) => d.ctx.join() === '.conn' && d.prop === 'background' && d.value === 'transparent'), 'offline is a hollow ring');
+  assert.match(app, /c\.hidden = on;/);
+  assert.match(app, /\$\{icon\('offline'\)\}<span>Reconnecting<\/span>/);
   const render = read(path.join(PUBLIC, 'js', 'render.js'));
-  assert.match(render, /app\.inert = !!s/, 'the page behind an open sheet is inert');
+  assert.match(render, /const modal = !!s && !panelBeside\(\);/);
+  assert.match(render, /app\.inert = modal;/, 'the page behind a modal panel is inert');
+  assert.match(render, /\$\('#sheetBackdrop'\)\.hidden = !modal;/);
+  assert.match(render, /if \(ev\.key !== 'Tab' \|\| !ui\.sheet \|\| panelBeside\(\)\) return;/, 'no focus trap beside the page');
   assert.match(render, /if \(back\?\.isConnected\) back\.focus/, 'closing returns focus to the opener');
+  assert.match(render, /class="icon-btn panel-x" data-act="closeSheet" aria-label="Close"/, 'every panel has a Close button');
+});
+
+test('Liquid Glass Settings: Theme, Glass and Reduce motion, as labelled radio groups that only accept known values', async () => {
+  const { core, renderMod, viewMods } = await load();
+  core.setState(singleUnitState(maFixture({})));
+  globalThis.location.hash = '#settings';
+  const { LW, set } = lwStub({ theme: 'day', glass: 'solid', motion: 'reduce' });
+  const prev = globalThis.LW; globalThis.LW = LW;
+  try {
+    const h = renderMod.viewHtml('settings');
+    assert.ok(h.indexOf('<h2>Appearance</h2>') > 0);
+    for (const [name, label, on, values] of [['theme', 'Theme', 'day', ['auto', 'day', 'night']], ['glass', 'Glass', 'solid', ['clear', 'solid']], ['motion', 'Reduce motion', 'reduce', ['auto', 'reduce', 'full']]]) {
+      assert.match(h, new RegExp(`<p class="subhead semibold" id="look-${name}">${label}</p>`));
+      assert.match(h, new RegExp(`role="radiogroup" aria-labelledby="look-${name}" data-rove`));
+      assert.equal(count(h, new RegExp(`data-look="${name}"`, 'g')), values.length);
+      assert.match(h, new RegExp(`aria-checked="true" tabindex="0" data-act="look" data-look="${name}" data-value="${on}"`));
+      assert.equal(count(h, new RegExp(`tabindex="0" data-act="look" data-look="${name}"`, 'g')), 1, 'one tab stop per group');
+    }
+    assert.equal(viewMods['js/views/settings.js'].LOOKS.length, 3);
+    // The action needs a DOM to re-render; the value check comes first, so junk never reaches LW.set.
+    for (const junk of [{ look: 'theme', value: 'neon' }, { look: '__proto__', value: 'x' }, { look: 'glass', value: 'night' }]) renderMod.actions.look(junk);
+    assert.deepEqual(set, []);
+  } finally { globalThis.LW = prev; }
 });
 
 // Phase 4: icons.
@@ -1464,23 +1622,43 @@ test('About: serverClock shows the server wall time from its offset, not the pho
   assert.match(about.serverClock(now), /^01:22:2[0-2]$/);
 });
 
-test('Nav: About is a sidebar entry hidden from the phone tab bar; Settings stays lit on About for phones', async () => {
+test('Nav: four tabs on phones; Settings and About at the foot of the sidebar; the gear is marked under Settings', async () => {
   const { renderMod } = await load();
-  const nav = { innerHTML: '' };
-  stubGlobal('document', { querySelector: (s) => (s === '#nav' ? nav : null) });
+  const el = { '#nav': { innerHTML: '' }, '#side': { innerHTML: '' }, '#gear': { cur: null, setAttribute(k, v) { this.cur = v; }, removeAttribute() { this.cur = null; } } };
+  stubGlobal('document', { querySelector: (s) => el[s] ?? null });
   try {
     globalThis.location.hash = '#about';
     renderMod.renderNav();
-    assert.match(nav.innerHTML, /<a href="#about" class="wide-only" aria-current="page">/);
-    assert.match(nav.innerHTML, /<a href="#settings" class="sub-current" >/);
+    const tabs = el['#nav'].innerHTML;
+    assert.deepEqual([...tabs.matchAll(/href="#(\w+)"/g)].map((m) => m[1]), ['home', 'light', 'music', 'routines'], 'Lightwright: 3-5 tabs');
+    assert.doesNotMatch(tabs, /aria-current/);
+    const side = el['#side'].innerHTML;
+    assert.match(side, /<div class="side-foot"><a href="#settings" class="sub-current"><svg[^]*?<span>Settings<\/span><\/a><a href="#about" aria-current="page">/);
+    assert.equal(el['#gear'].cur, 'page', 'the gear stays marked on About');
+    globalThis.location.hash = '#music';
+    renderMod.renderNav();
+    assert.match(el['#nav'].innerHTML, /<a href="#music" aria-current="page">/);
+    assert.equal(el['#gear'].cur, null);
     globalThis.location.hash = '#settings';
     renderMod.renderNav();
-    assert.match(nav.innerHTML, /<a href="#settings" aria-current="page">/);
-    assert.match(nav.innerHTML, /<a href="#about" class="wide-only" >/);
-    const css = read(path.join(PUBLIC, 'app.css'));
-    const hide = css.indexOf('.nav a.wide-only { display: none; }');
-    const show = css.search(/@media \(min-width: 900px\) \{\s*\.nav a\.wide-only \{ display: flex; \}/);
-    assert.ok(hide >= 0 && show >= 0, 'both rules exist');
-    assert.ok(show > hide, 'the wide-screen rule comes after the phone rule (same specificity: source order decides)');
+    assert.match(el['#side'].innerHTML, /<a href="#settings" aria-current="page">/);
+    assert.equal(el['#gear'].cur, 'page');
+    // Every route a page links to has a view; no element id equals a route name (a #hash would jump to it).
+    const html = read(path.join(PUBLIC, 'index.html'));
+    for (const r of [...ROUTES, 'about']) assert.doesNotMatch(html, new RegExp(`id="${r}"`), `an element has the id ${r}`);
+    assert.match(html, /<a class="icon-btn gear" id="gear" href="#settings" aria-label="Settings">/);
   } finally { delete globalThis.document; }
+});
+
+test('Icons: one Phosphor sprite with a symbol for every icon name, credited, and icon() points into it', async () => {
+  const icons = await importPub('js/icons.js');
+  const sprite = read(path.join(PUBLIC, 'icons', 'sprite.svg'));
+  assert.match(sprite, /Phosphor Icons[^]*MIT/);
+  const ids = new Set([...sprite.matchAll(/<symbol id="([^"]+)" viewBox="0 0 256 256">/g)].map((m) => m[1]));
+  for (const n of Object.keys(icons.I)) assert.ok(ids.has(n), `sprite lacks ${n}`);
+  assert.doesNotMatch(sprite, /stroke=|<script|href="http/, 'filled shapes only, nothing executable or remote');
+  assert.equal(icons.icon('play'), '<svg class="i" aria-hidden="true"><use href="/icons/sprite.svg#play"/></svg>');
+  assert.equal(icons.icon('nope'), '');
+  assert.equal(icons.icon('__proto__'), '');
+  for (const f of jsFiles()) assert.doesNotMatch(read(f), /viewBox="0 0 24 24"/, `${rel(f)} still draws an old inline icon`);
 });

@@ -14,15 +14,16 @@ function describeDays(days) {
 }
 
 function viewRoutines() {
-  return `<div class="row between"><h2>Scenes</h2><button class="chip" data-act="editScene">${icon('plus')} New scene</button></div>
-    <div class="grid auto">${S.scenes.map((s) => `<div class="tile"><span class="ico">${icon(sceneIcon(s.icon))}</span>
-      <div class="label">${esc(s.name)}</div><div class="sub">${s.actions.length} step${s.actions.length === 1 ? '' : 's'}</div>
-      <div class="row"><button class="btn primary grow" data-act="scene" data-id="${esc(s.id)}">Run</button><button class="icon-btn" data-act="editScene" data-id="${esc(s.id)}" aria-label="Edit ${esc(s.name)}">${icon('edit')}</button></div></div>`).join('')}</div>
-    <div class="row between"><h2>Schedules</h2><button class="chip" data-act="editSchedule">${icon('plus')} New schedule</button></div>
+  return `<h1 class="large-title page-title">Routines</h1>
+    <div class="row between sec-head"><h2>Scenes</h2><button class="btn btn-plain" data-act="editScene">${icon('plus')}<span>New scene</span></button></div>
+    <div class="grid auto">${S.scenes.map((s) => `<div class="card tile"><span class="ico">${icon(sceneIcon(s.icon))}</span>
+      <div class="headline">${esc(s.name)}</div><div class="sub footnote muted">${s.actions.length} step${s.actions.length === 1 ? '' : 's'}</div>
+      <div class="row"><button class="btn grow" data-act="scene" data-id="${esc(s.id)}">Run</button><button class="icon-btn" data-act="editScene" data-id="${esc(s.id)}" aria-label="Edit ${esc(s.name)}">${icon('edit')}</button></div></div>`).join('')}</div>
+    <div class="row between sec-head"><h2>Schedules</h2><button class="btn btn-plain" data-act="editSchedule">${icon('plus')}<span>New schedule</span></button></div>
     <div class="stack">${S.schedules.map((s) => `<div class="card row">
-      <button class="grow" style="text-align:left" data-act="editSchedule" data-id="${esc(s.id)}"><div class="sched-time">${esc(s.time)}</div><div class="muted small">${esc(s.name)} · ${describeDays(s.days)}</div></button>
-      <button class="switch" role="switch" aria-checked="${!!s.enabled}" aria-label="Enable ${esc(s.name)}" data-act="toggleSchedule" data-id="${esc(s.id)}"></button></div>`).join('') || '<div class="empty">No schedules yet. Try a wake-up alarm that fades the music in.</div>'}</div>
-    <p class="note" style="margin-top:14px">Schedules run on the Lumitunes server in its time zone (set <code>TZ</code> in Docker). The device's own timer only supports 1, 2, 4, 8 and 12 hours.</p>`;
+      <button class="grow sched-main" data-act="editSchedule" data-id="${esc(s.id)}"><div class="sched-time">${esc(s.time)}</div><div class="muted subhead">${esc(s.name)} · ${describeDays(s.days)}</div></button>
+      <button class="switch" role="switch" aria-checked="${!!s.enabled}" aria-label="Enable ${esc(s.name)}" data-act="toggleSchedule" data-id="${esc(s.id)}"><span></span></button></div>`).join('') || '<div class="empty">No schedules yet. Try a wake-up alarm that fades the music in.</div>'}</div>
+    <p class="note">Schedules run on the Lumitunes server in its time zone (set <code>TZ</code> in Docker). The device's own timer only supports 1, 2, 4, 8 and 12 hours.</p>`;
 }
 
 // Steps the server routes by device (UX spec 8). Music, scene and wait steps ignore it, so they never show it.
@@ -83,10 +84,10 @@ function stepTarget(a, i) {
   if (!known) opts.push(`<option value="${esc(dev)}" selected disabled>Missing device (${esc(dev)})</option>`);
   const stagger = dev === '*';
   return `<div class="action-target ${stagger ? 'with-stagger' : ''}">
-    <label class="field"><span>Device</span><select data-adev="${i}" data-id="adev-${i}">${opts.join('')}</select></label>
-    ${stagger ? `<label class="field"><span>Stagger (ms)</span><input type="number" inputmode="numeric" min="0" max="5000" step="10" placeholder="0" value="${esc(a.staggerMs ?? '')}" data-astagger="${i}" aria-describedby="hint-stagger-${i}"></label><p class="muted small" id="hint-stagger-${i}" style="grid-column:1/-1">Gap between devices. 0 starts them all together.</p>` : ''}
+    <label class="form-field"><span>Device</span><select data-adev="${i}" data-id="adev-${i}">${opts.join('')}</select></label>
+    ${stagger ? `<label class="form-field"><span>Stagger (ms)</span><input type="number" inputmode="numeric" min="0" max="5000" step="10" placeholder="0" value="${esc(a.staggerMs ?? '')}" data-astagger="${i}" aria-describedby="hint-stagger-${i}"></label><p class="muted small" id="hint-stagger-${i}" style="grid-column:1/-1">Gap between devices. 0 starts them all together.</p>` : ''}
     ${g ? `<p class="muted small">Uses the group's delays: ${esc(g.members.map((m) => m.offsetMs).join(', '))} ms.</p>` : ''}
-    ${known ? '' : `<p class="note" role="status" style="color:var(--danger)">This device was removed. Pick another, or this step will fail.</p>`}
+    ${known ? '' : `<p class="note status-error" role="status">This device was removed. Pick another, or this step will fail.</p>`}
   </div>`;
 }
 
@@ -109,7 +110,7 @@ function sheetEditor() {
       <h2 style="margin-top:8px">Steps</h2>
       ${e.actions.map((a, i) => `<div class="action-row${MA_STEPS.includes(a.type) ? ' ma-step' : ''}"><select data-atype="${i}" aria-label="Step ${i + 1}">${typeChoices(a).map(([k, l]) => `<option value="${k}" ${a.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select>${actionParams(a, i)}<button class="icon-btn" data-act="delAction" data-i="${i}" aria-label="Remove step">${icon('x')}</button></div>${stepTarget(a, i)}`).join('')}
       <button class="btn" data-act="addAction">${icon('plus')} Add step</button>
-      <div class="row"><button class="btn primary grow" data-act="saveEditor">Save</button>${e.id ? `<button class="btn danger" data-act="deleteEditor" aria-label="Delete ${esc(e.name || (isSched ? 'schedule' : 'scene'))}">${icon('trash')}</button>` : ''}</div>
+      <div class="row"><button class="btn btn-prominent grow" data-act="saveEditor">Save</button>${e.id ? `<button class="btn btn-destructive" data-act="deleteEditor" aria-label="Delete ${esc(e.name || (isSched ? 'schedule' : 'scene'))}">${icon('trash')}</button>` : ''}</div>
     </div>`;
 }
 

@@ -13,21 +13,21 @@ function nowPlaying() {
   const dis = down ? ' disabled' : '';
   return `<div class="sticky">${sourceToggle()}
     <div class="art">${safeArt(c?.art) ? `<img src="${esc(safeArt(c.art))}" alt="">` : icon('music')}</div>
-    <div class="np-title ellipsis">${esc(c?.title || 'Nothing playing')}</div>
+    <div class="np-title title-2 ellipsis">${esc(c?.title || 'Nothing playing')}</div>
     <div class="np-artist ellipsis">${esc(c ? [c.artist, c.album].filter(Boolean).join(' — ') : down ? maBlocker() : ma ? 'Search Music Assistant to play something' : 'Pick something from your library')}${ma && p.provider ? ` <span class="badge prov-badge">${esc(provName(p.provider))}</span>` : ''}</div>
-    <input type="range" min="0" max="${Math.max(1, p.duration)}" value="${Math.floor(pos)}" step="1" data-live="seek" aria-label="Seek" style="--p:${pct(pos, p.duration)}%;margin-top:14px" ${p.duration && !down ? '' : 'disabled'}>
-    <div class="times"><span data-live="pos">${fmt(pos)}</span><span>${p.duration ? fmt(p.duration) : (c ? 'Live' : '')}</span></div>
+    <input type="range" min="0" max="${Math.max(1, p.duration)}" value="${Math.floor(pos)}" step="1" class="slider seek" data-live="seek" aria-label="Seek" style="--v:${pct(pos, p.duration)}%" ${p.duration && !down ? '' : 'disabled'}>
+    <div class="times num footnote"><span data-live="pos">${fmt(pos)}</span><span>${p.duration ? fmt(p.duration) : (c ? 'Live' : '')}</span></div>
     <div class="transport">
       <button class="icon-btn ${p.mode !== 'once' ? 'on' : ''}" data-act="mode"${dis} aria-label="${modeLabel[p.mode]}" title="${modeLabel[p.mode]}">${icon(modeIcon[p.mode])}</button>
       <button class="icon-btn" data-act="prev"${dis} aria-label="Previous">${icon('prev')}</button>
-      <button class="icon-btn big" data-act="toggle"${dis} aria-label="${p.status === 'playing' ? 'Pause' : 'Play'}">${icon(p.status === 'playing' ? 'pause' : 'play')}</button>
+      <button class="icon-btn play-btn" data-act="toggle"${dis} aria-label="${p.status === 'playing' ? 'Pause' : 'Play'}">${icon(p.status === 'playing' ? 'pause' : 'play')}</button>
       <button class="icon-btn" data-act="next"${dis} aria-label="Next">${icon('next')}</button>
       <button class="icon-btn" data-act="sheet" data-sheet="timer" aria-label="Sleep timer">${icon('moon')}</button>
     </div>
-    <div class="vol">${icon('vol0')}<input type="range" min="0" max="100" value="${p.volume}" data-live="volume"${dis} aria-label="Volume" style="--p:${p.volume}%">${icon('vol')}</div>
+    <div class="vol">${icon('vol')}<input type="range" class="slider" min="0" max="100" value="${p.volume}" data-out="volOut" data-live="volume"${dis} aria-label="Volume" style="--v:${p.volume}%"><output id="volOut" class="num">${p.volume}%</output></div>
     ${ma ? `<div class="speaker-static" data-ma="speaker">${icon('speaker')} <span class="ellipsis">${esc(`Music Assistant - ${p.output?.name || 'player'}`)}</span></div>`
-      : `<button class="btn block" style="margin-top:14px" data-act="sheet" data-sheet="output">${icon('speaker')} ${esc(p.output?.name || 'Choose speaker')}</button>`}
-    ${p.lastError && !down ? `<p class="note" style="color:var(--danger)">${esc(p.lastError)}</p>` : ''}
+      : `<button class="btn btn-wide out-row" data-act="sheet" data-sheet="output">${icon('speaker')}<span class="ellipsis">${esc(p.output?.name || 'Choose speaker')}</span></button>`}
+    ${p.lastError && !down ? `<p class="note status status-error">${icon('warn')}<span>${esc(p.lastError)}</span></p>` : ''}
   </div>`;
 }
 
@@ -41,8 +41,8 @@ function tabLibrary() {
   const list = ui.library;
   return `<div class="row" style="margin:14px 0"><input type="search" placeholder="Search songs, artists, albums" value="${esc(ui.libQuery)}" data-live="libsearch" aria-label="Search library"></div>
     <div class="row" style="margin-bottom:10px">
-      <button class="btn primary" data-act="playAll" ${list.length ? '' : 'disabled'}>${icon('play')} Play</button>
-      <button class="btn" data-act="shuffleAll" ${list.length ? '' : 'disabled'}>${icon('shuffle')} Shuffle</button>
+      <button class="btn" data-act="playAll" ${list.length ? '' : 'disabled'}>${icon('play')}<span>Play</span></button>
+      <button class="btn" data-act="shuffleAll" ${list.length ? '' : 'disabled'}>${icon('shuffle')}<span>Shuffle</span></button>
       <span class="grow"></span><span class="muted small">${list.length} songs</span>
     </div>
     ${list.length ? `<ul class="list">${list.map((t) => `${trackLi({ ...t, art: t.hasArt ? `/art/${t.id}` : null }, 'playLib')}<button class="icon-btn" data-act="enqueueLib" data-id="${esc(t.id)}" aria-label="Add to queue">${icon('plus')}</button></li>`).join('')}</ul>`
@@ -56,7 +56,7 @@ function tabSources() {
       ${S.servers.length ? '' : `<div class="empty">No DLNA media servers found on your network.<br><button class="btn" style="margin-top:12px" data-act="discover">${icon('refresh')} Search again</button></div>`}`;
   }
   return `<div class="row" style="margin:12px 0"><button class="icon-btn" data-act="browseUp" aria-label="Back">${icon('back')}</button><div class="grow ellipsis strong">${esc(b.path.map((p) => p.title).join(' / '))}</div>
-    ${b.items.length ? `<button class="chip" data-act="playFolder">${icon('play')} Play all</button>` : ''}</div>
+    ${b.items.length ? `<button class="btn" data-act="playFolder">${icon('play')}<span>Play all</span></button>` : ''}</div>
     ${b.loading ? '<div class="empty">Loading…</div>' : `<ul class="list">
       ${b.containers.map((c) => `<li><div class="thumb">${icon('folder')}</div><button class="main" data-act="browse" data-server="${esc(b.server)}" data-object="${esc(c.id)}" data-title="${esc(c.title)}"><div class="t">${esc(c.title)}</div><div class="s">${c.childCount ?? ''}</div></button></li>`).join('')}
       ${b.items.map((t, i) => `${trackLi(t, 'playFolderItem', '')}</li>`.replace(`data-id="${esc(t.id)}"`, `data-id="${esc(t.id)}" data-i="${i}"`)).join('')}
@@ -66,9 +66,9 @@ function tabSources() {
 function tabRadio() {
   return `<ul class="list" style="margin-top:12px">${S.stations.map((s) => `<li><div class="thumb">${icon('radio')}</div><button class="main" data-act="playStation" data-id="${esc(s.id)}"><div class="t">${esc(s.name)}</div><div class="s ellipsis">${esc(s.url)}</div></button><button class="icon-btn" data-act="delStation" data-id="${esc(s.id)}" aria-label="Remove station">${icon('trash')}</button></li>`).join('')}</ul>
     <form class="card stack" data-form="station" style="margin-top:12px">
-      <label class="field"><span>Station name</span><input type="text" name="name" required placeholder="My station"></label>
-      <label class="field"><span>Stream URL (MP3/AAC)</span><input type="url" name="url" required placeholder="https://…"></label>
-      <div class="row"><button class="btn primary" type="submit">Save station</button><button class="btn" type="button" data-act="playUrlForm">Play now</button></div>
+      <label class="form-field"><span>Station name</span><input type="text" name="name" required placeholder="My station"></label>
+      <label class="form-field"><span>Stream URL (MP3/AAC)</span><input type="url" name="url" required placeholder="https://…"></label>
+      <div class="row"><button class="btn" type="submit">Save station</button><button class="btn" type="button" data-act="playUrlForm">Play now</button></div>
     </form>`;
 }
 
@@ -81,22 +81,22 @@ function tabQueue() {
 }
 
 function viewMusic() {
-  if (maActive()) return `<div class="two-col">${nowPlaying()}<div>${maTabsHtml()}</div></div>`;
+  if (maActive()) return `<h1 class="large-title page-title">Music</h1><div class="two-col">${nowPlaying()}<div>${maTabsHtml()}</div></div>`;
   const tabs = [['library', 'Library'], ['sources', 'Sources'], ['radio', 'Radio'], ['queue', 'Queue']];
   const body = { library: tabLibrary, sources: tabSources, radio: tabRadio, queue: tabQueue }[ui.tab]();
-  return `<div class="two-col">${nowPlaying()}
-    <div><div class="segmented" role="tablist" style="margin-top:18px">${tabs.map(([id, l]) => `<button role="tab" aria-selected="${ui.tab === id}" data-act="tab" data-tab="${id}">${l}</button>`).join('')}</div>${body}</div></div>`;
+  return `<h1 class="large-title page-title">Music</h1><div class="two-col">${nowPlaying()}
+    <div><div class="segmented" role="tablist" aria-label="Music">${tabs.map(([id, l]) => `<button role="tab" aria-selected="${ui.tab === id}" data-act="tab" data-tab="${id}">${l}</button>`).join('')}</div>${body}</div></div>`;
 }
 
 function sheetOutput() {
   const p = player();
   if (maActive()) {
     return `<h3>Play on</h3><p class="muted">This speaker is playing through Music Assistant (${esc(p.output?.name || 'player')}). Use Lumitunes to pick a different speaker.</p>
-      <button class="btn block" data-act="maSource" data-source="lumitunes">Use Lumitunes instead</button>`;
+      <button class="btn btn-wide" data-act="maSource" data-source="lumitunes">Use Lumitunes instead</button>`;
   }
   return `<h3>Play on</h3>
-    ${S.outputs.map((o) => `<button class="option ${p.output?.id === o.id ? 'selected' : ''}" data-act="selectOutput" data-id="${esc(o.id)}">${icon(o.kind === 'pcm' ? 'radio' : 'speaker')}<span class="grow"><div class="semibold">${esc(o.name)}</div><div class="muted small">${o.kind === 'pcm' ? 'Raw audio stream to the LiteTunes (TCP 48898)' : esc([o.manufacturer, o.model].filter(Boolean).join(' ') || 'DLNA renderer')}</div></span></button>`).join('')}
-    <button class="btn block" style="margin:10px 0" data-act="discover" ${S.discovering ? 'disabled' : ''}>${icon('refresh')} ${S.discovering ? 'Searching…' : 'Search again'}</button>
+    ${S.outputs.map((o) => `<button class="option ${p.output?.id === o.id ? 'selected' : ''}" data-act="selectOutput" data-id="${esc(o.id)}">${icon(o.kind === 'pcm' ? 'radio' : 'speaker')}<span class="grow"><div class="semibold">${esc(o.name)}</div><div class="muted small">${o.kind === 'pcm' ? 'Raw audio stream to the LiteTunes (TCP 48898)' : esc([o.manufacturer, o.model].filter(Boolean).join(' ') || 'DLNA renderer')}</div></span>${p.output?.id === o.id ? icon('check') : ''}</button>`).join('')}
+    <button class="btn btn-wide" style="margin:10px 0" data-act="discover" ${S.discovering ? 'disabled' : ''}>${icon('refresh')} ${S.discovering ? 'Searching…' : 'Search again'}</button>
     <form class="row" data-form="manual"><input type="url" name="location" placeholder="http://10.10.10.254:49152/description.xml" aria-label="Renderer description URL"><button class="btn" type="submit">Add</button></form>`;
 }
 

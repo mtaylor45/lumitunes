@@ -168,7 +168,7 @@ function mappingBlock(m) {
       if (!mp.playerId && mp.how === 'none') notes.push('<p class="muted small">No match found. Pick a player.</p>');
     }
     return `<div class="ma-map-row">
-        <label class="field"><span>${label}</span>
+        <label class="form-field"><span>${label}</span>
           <select data-ma-map="${esc(mp.device)}" data-row="ma-map-${i}"${connected ? '' : ' disabled'}>${opts}</select>
         </label>
         ${notes.join('')}
@@ -201,12 +201,12 @@ export function maCard() {
   }
 
   const form = showForm ? `
-      <label class="field"><span>URL</span>
+      <label class="form-field"><span>URL</span>
         <input id="ma-url" type="url" name="url" data-row="ma-url" value="${esc(urlVal)}" placeholder="ma.local" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="ma-url-hint${badUrl ? ' ma-url-err' : ''}"${badUrl ? ' aria-invalid="true"' : ''}>
       </label>
       <p id="ma-url-hint" class="hint muted small">For example ma.local or 192.168.1.20:8095.</p>
       ${badUrl ? `<p id="ma-url-err" class="field-error" role="alert">${esc(badUrl)}</p>` : ''}
-      <label class="field"><span>Token</span>
+      <label class="form-field"><span>Token</span>
         <input id="ma-token" type="password" name="token" data-row="ma-token" placeholder="${esc(tokenPh)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="ma-token-hint">
       </label>
       <p id="ma-token-hint" class="hint muted small">${esc(tokenHint)}</p>
@@ -215,7 +215,7 @@ export function maCard() {
       ${m.enabled ? `<div><button type="button" class="btn" data-act="maReconnect" data-row="ma-reconnect"${offline || busy || connecting ? ' disabled' : ''}>Reconnect</button></div>` : ''}
       <div class="row wrap ma-actions">
         <button type="button" class="btn" data-act="maTest" data-row="ma-test"${offline || busy ? ' disabled' : ''}>${testing ? 'Testing…' : 'Test connection'}</button>
-        <button type="submit" class="btn primary" data-row="ma-save"${offline || busy ? ' disabled' : ''}>${saving ? 'Saving…' : 'Save'}</button>
+        <button type="submit" class="btn" data-row="ma-save"${offline || busy ? ' disabled' : ''}>${saving ? 'Saving…' : 'Save'}</button>
       </div>
       <p id="ma-offline" class="muted small"${offline ? '' : ' hidden'}>You're offline.</p>
       ${resultHtml}

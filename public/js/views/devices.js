@@ -37,7 +37,7 @@ function warnBox(details = false) {
 function field(sh, key, label, { value = '', ph = '', hint = '', type = 'text', mode = '' }) {
   const err = sh.errors?.[key];
   const ids = [hint ? `hint-${key}` : '', err ? `err-${key}` : ''].filter(Boolean).join(' ');
-  return `<div class="fieldset"><label class="field"><span>${label}</span><input type="${type}" data-f="${key}" data-id="${key}" value="${esc(value)}" placeholder="${esc(ph)}" autocomplete="off" ${mode} ${err ? 'aria-invalid="true"' : ''} ${ids ? `aria-describedby="${ids}"` : ''}></label>
+  return `<div class="fieldset"><label class="form-field"><span>${label}</span><input type="${type}" data-f="${key}" data-id="${key}" value="${esc(value)}" placeholder="${esc(ph)}" autocomplete="off" ${mode} ${err ? 'aria-invalid="true"' : ''} ${ids ? `aria-describedby="${ids}"` : ''}></label>
     ${hint ? `<p class="muted small" id="hint-${key}">${esc(hint)}</p>` : ''}${err ? `<p class="field-error" id="err-${key}">${esc(err)}</p>` : ''}</div>`;
 }
 function deviceFields(sh) {
@@ -117,7 +117,7 @@ export function devicesCard() {
   const full = units.length >= 16;
   const unitItem = (u) => {
     const st = unitStatus(u);
-    return `<li><span class="thumb">${icon('bulb')}</span><span class="main"><span class="t">${esc(u.name)}</span>${u.id === S.defaultDevice ? ' <span class="badge lg">DEFAULT</span>' : ''}
+    return `<li><span class="thumb">${icon('bulb')}</span><span class="main"><span class="t">${esc(u.name)}</span>${u.id === S.defaultDevice ? ' <span class="badge lg">Default</span>' : ''}
       <span class="line s">${esc(hostLine(u))}</span><span class="line s ${st.warn ? 'warn-text' : ''}">${st.warn ? `${icon('warn')} ` : ''}${esc(st.text)}</span></span>
       <button class="icon-btn" data-act="editDevice" data-id="${esc(u.id)}" data-row="${esc(u.id)}" aria-label="Edit ${esc(u.name)}">${icon('edit')}</button></li>`;
   };
@@ -151,7 +151,7 @@ function groupStatus(units) {
 function switcherSheet() {
   const sel = ui.target ?? S.defaultDevice;
   const row = (id, title, sub, { selected = false, isDefault = false, disabled = false, warn = false, icn = 'bulb' }) => `<button type="button" class="option ${selected ? 'selected' : ''}" data-act="pickTarget" data-id="${esc(id)}" ${selected ? 'aria-current="true"' : ''} ${disabled ? 'disabled' : ''}>${icon(icn)}
-    <span class="grow"><span class="opt-title">${esc(title)} ${selected ? '<span class="badge lg">SELECTED</span>' : ''} ${isDefault ? '<span class="badge lg">DEFAULT</span>' : ''}</span><span class="sub ${warn ? 'warn-text' : ''}">${warn ? `${icon('warn')} ` : ''}${esc(sub)}</span></span></button>`;
+    <span class="grow"><span class="opt-title">${esc(title)} ${selected ? '<span class="badge lg">Selected</span>' : ''} ${isDefault ? '<span class="badge lg">Default</span>' : ''}</span><span class="sub ${warn ? 'warn-text' : ''}">${warn ? `${icon('warn')} ` : ''}${esc(sub)}</span></span></button>`;
   const units = unitsOf().map((u) => { const st = unitStatus(u); return row(u.id, u.name, st.text, { selected: sel === u.id, isDefault: u.id === S.defaultDevice, warn: st.warn }); }).join('');
   const groups = groupsOf().map((g) => {
     const members = g.members.map((m) => unitById(m.device)).filter(Boolean);
@@ -173,7 +173,7 @@ export function addDevice() {
 function addSheet() {
   const sh = ui.sheet;
   if (sh.added) return `<h3 id="sheetTitle">Added ${esc(sh.added.name)}.</h3>
-    <div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="addDone" data-id="submit">Done</button></div>`;
+    <div class="row" style="justify-content:flex-end"><button class="btn btn-prominent" data-act="addDone" data-id="submit">Done</button></div>`;
   if (unitsOf().length >= 16) return `<h3 id="sheetTitle">Add a LiteTunes</h3><p class="note">${LIMIT}</p>`;
   const showWarn = unitsOf().some((u) => u.host === WARN_IP);
   return `<h3 id="sheetTitle">Add a LiteTunes</h3>
@@ -181,8 +181,8 @@ function addSheet() {
     ${sh.formError ? `<p class="field-error" role="alert">${esc(sh.formError)}</p>` : ''}
     <form class="stack" data-form="addDevice" novalidate>
       ${deviceFields(sh)}
-      <button class="btn primary block" type="submit" data-id="submit" ${sh.busy ? 'disabled aria-busy="true"' : ''}>${sh.busy ? 'Adding…' : 'Add LiteTunes'}</button>
-      <button class="btn block" type="button" data-act="cancelSheet" data-id="cancel">Cancel</button>
+      <button class="btn btn-prominent btn-wide" type="submit" data-id="submit" ${sh.busy ? 'disabled aria-busy="true"' : ''}>${sh.busy ? 'Adding…' : 'Add LiteTunes'}</button>
+      <button class="btn btn-wide" type="button" data-act="cancelSheet" data-id="cancel">Cancel</button>
     </form>`;
 }
 
@@ -202,18 +202,18 @@ function editSheet() {
   const confirm = `<div class="stack"><p><b>Remove ${esc(u.name)}?</b></p>
     ${groupsWith.length ? `<p class="small">It will leave these groups: ${esc(groupsWith.join(', '))}.</p>` : ''}
     ${steps ? `<p class="small">${stepsText(steps)}</p>` : ''}
-    <div class="row"><button class="btn grow" data-act="cancelConfirm" data-id="cancelConfirm">Cancel</button><button class="btn danger grow" data-act="removeDevice" data-id="removeDevice">Remove ${esc(u.name)}</button></div></div>`;
+    <div class="row"><button class="btn grow" data-act="cancelConfirm" data-id="cancelConfirm">Cancel</button><button class="btn btn-destructive grow" data-act="removeDevice" data-id="removeDevice">Remove ${esc(u.name)}</button></div></div>`;
   return `<h3 id="sheetTitle">Edit ${esc(u.name)}</h3>
     ${u.lastError ? `<p class="field-error">${icon('warn')} Last command didn't go through. Check the IP address and power.</p>` : ''}
     ${sh.formError ? `<p class="field-error" role="alert">${esc(sh.formError)}</p>` : ''}
     <form class="stack" data-form="editDevice" novalidate>
       ${deviceFields(sh)}
-      <button class="btn primary block" type="submit" data-id="submit" ${sh.busy ? 'disabled aria-busy="true"' : ''}>${sh.busy ? 'Saving…' : 'Save'}</button>
+      <button class="btn btn-prominent btn-wide" type="submit" data-id="submit" ${sh.busy ? 'disabled aria-busy="true"' : ''}>${sh.busy ? 'Saving…' : 'Save'}</button>
     </form>
     <div class="stack" style="margin-top:16px">
-      ${isDefault ? '' : `<button class="btn block" data-act="makeDefault" data-id="makeDefault">Make default</button>
+      ${isDefault ? '' : `<button class="btn btn-wide" data-act="makeDefault" data-id="makeDefault">Make default</button>
       <p class="muted small">The default device is what Lumitunes controls when nothing else is chosen: schedules, scenes and other apps.</p>`}
-      ${sh.confirm ? confirm : `<button class="btn danger block" data-act="askRemove" data-id="askRemove" ${isDefault ? 'disabled' : ''}>Remove device</button>
+      ${sh.confirm ? confirm : `<button class="btn btn-destructive btn-wide" data-act="askRemove" data-id="askRemove" ${isDefault ? 'disabled' : ''}>Remove device</button>
       ${isDefault ? '<p class="muted small">Make another device the default first.</p>' : ''}`}
     </div>`;
 }
@@ -263,7 +263,7 @@ function memberRow(m, i, sh) {
       <button class="icon-btn" data-act="grpDown" data-i="${i}" data-id="down-${i}" aria-label="Move ${esc(name)} down" ${i === last ? 'disabled' : ''}>${icon('chev')}</button>
       <button class="icon-btn" data-act="grpRemove" data-i="${i}" data-id="rm-${i}" aria-label="Remove ${esc(name)} from group">${icon('x')}</button>
     </div>
-    <label class="field delay"><span>Delay (ms)</span><input type="number" inputmode="numeric" min="0" max="10000" step="10" data-gi="${i}" data-id="delay-${i}" value="${esc(m.offsetMs)}" aria-label="Delay (ms) for ${esc(name)}" ${u ? '' : 'disabled'} ${err ? 'aria-invalid="true"' : ''}></label>
+    <label class="form-field delay"><span>Delay (ms)</span><input type="number" inputmode="numeric" min="0" max="10000" step="10" data-gi="${i}" data-id="delay-${i}" value="${esc(m.offsetMs)}" aria-label="Delay (ms) for ${esc(name)}" ${u ? '' : 'disabled'} ${err ? 'aria-invalid="true"' : ''}></label>
     ${i === 0 ? '<p class="muted small">The first device is usually 0.</p>' : ''}
     ${err ? `<p class="field-error" id="err-delay-${i}">${esc(err)}</p>` : ''}
   </div>`;
@@ -280,25 +280,25 @@ function groupSheet() {
   return `<h3 id="sheetTitle">${d.id ? `Edit ${esc(sh.savedName)}` : 'New group'}</h3>
     ${sh.formError ? `<p class="field-error" role="alert">${esc(sh.formError)}</p>` : ''}
     <div class="stack">
-      <div class="fieldset"><label class="field"><span>Name</span><input type="text" data-f="name" data-id="name" value="${esc(d.name)}" placeholder="Front yard" maxlength="40" autocomplete="off" ${e.name ? 'aria-invalid="true" aria-describedby="err-name"' : ''}></label>${e.name ? `<p class="field-error" id="err-name">${esc(e.name)}</p>` : ''}</div>
+      <div class="fieldset"><label class="form-field"><span>Name</span><input type="text" data-f="name" data-id="name" value="${esc(d.name)}" placeholder="Front yard" maxlength="40" autocomplete="off" ${e.name ? 'aria-invalid="true" aria-describedby="err-name"' : ''}></label>${e.name ? `<p class="field-error" id="err-name">${esc(e.name)}</p>` : ''}</div>
       <h2>Members</h2>
       ${d.members.length ? d.members.map((m, i) => memberRow(m, i, sh)).join('') : '<p class="empty">No devices yet. Add one below.</p>'}
-      ${pick.length ? `<div class="row wrap"><label class="field grow"><span>Device to add</span><select data-f="addPick" data-id="addPick"><option value="">Choose a device</option>${pick.map((u) => `<option value="${esc(u.id)}" ${d.addPick === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label><button class="btn" data-act="grpAdd" data-id="grpAdd" ${d.addPick ? '' : 'disabled'}>Add</button></div>` : (d.members.length ? '<p class="muted small">All devices are in this group.</p>' : '')}
+      ${pick.length ? `<div class="row wrap"><label class="form-field grow"><span>Device to add</span><select data-f="addPick" data-id="addPick"><option value="">Choose a device</option>${pick.map((u) => `<option value="${esc(u.id)}" ${d.addPick === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label><button class="btn" data-act="grpAdd" data-id="grpAdd" ${d.addPick ? '' : 'disabled'}>Add</button></div>` : (d.members.length ? '<p class="muted small">All devices are in this group.</p>' : '')}
       ${e.members ? `<p class="field-error" id="err-members">${esc(e.members)}</p>` : ''}
       <h2>Even stagger</h2>
       <div class="row wrap" style="align-items:flex-end">
-        <div class="fieldset grow"><label class="field"><span>Gap between devices (ms)</span><input type="number" inputmode="numeric" min="0" max="5000" step="10" data-f="gap" data-id="gap" value="${esc(d.gap)}" ${e.gap ? 'aria-invalid="true" aria-describedby="err-gap"' : ''}></label>${e.gap ? `<p class="field-error" id="err-gap">${esc(e.gap)}</p>` : ''}</div>
+        <div class="fieldset grow"><label class="form-field"><span>Gap between devices (ms)</span><input type="number" inputmode="numeric" min="0" max="5000" step="10" data-f="gap" data-id="gap" value="${esc(d.gap)}" ${e.gap ? 'aria-invalid="true" aria-describedby="err-gap"' : ''}></label>${e.gap ? `<p class="field-error" id="err-gap">${esc(e.gap)}</p>` : ''}</div>
         <button class="btn" data-act="grpApply" data-id="grpApply">Apply</button>
       </div>
       <p class="muted small">Sets delays to 0, ${esc(Number.isFinite(gap) ? gap : 0)}, ${esc(Number.isFinite(gap) ? 2 * gap : 0)}… in the order above.</p>
       <p class="muted small" id="grpPreview">${esc(previewText(d))}</p>
       <h2>Test chase</h2>
-      <label class="field"><span>Effect</span><select data-f="effect" data-id="effect">${effects.map((x) => `<option value="${x.n}" ${x.n === d.effect ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-      <button class="btn block" data-act="grpTest" data-id="grpTest" aria-describedby="grpTestHelp" ${canTest ? '' : 'disabled'} ${sh.chasing ? 'aria-busy="true"' : ''}>${sh.chasing ? 'Chasing…' : 'Test chase'}</button>
+      <label class="form-field"><span>Effect</span><select data-f="effect" data-id="effect">${effects.map((x) => `<option value="${x.n}" ${x.n === d.effect ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      <button class="btn btn-wide" data-act="grpTest" data-id="grpTest" aria-describedby="grpTestHelp" ${canTest ? '' : 'disabled'} ${sh.chasing ? 'aria-busy="true"' : ''}>${sh.chasing ? 'Chasing…' : 'Test chase'}</button>
       <p class="muted small" id="grpTestHelp">${help}</p>
       ${sh.confirm ? `<div class="stack"><p><b>Delete ${esc(sh.savedName)}?</b> The devices stay as they are.${stepsUsing(d.id) ? ` ${esc(stepsText(stepsUsing(d.id)))}` : ''}</p>
-        <div class="row"><button class="btn grow" data-act="cancelConfirm" data-id="cancelConfirm">Cancel</button><button class="btn danger grow" data-act="grpDelete" data-id="grpDelete">Delete group</button></div></div>`
-        : `<div class="row"><button class="btn primary grow" data-act="grpSave" data-id="submit" ${sh.busy ? 'disabled aria-busy="true"' : ''}>${sh.busy ? 'Saving…' : 'Save'}</button>${d.id ? `<button class="btn danger" data-act="grpAskDelete" data-id="grpAskDelete">Delete group</button>` : ''}</div>`}
+        <div class="row"><button class="btn grow" data-act="cancelConfirm" data-id="cancelConfirm">Cancel</button><button class="btn btn-destructive grow" data-act="grpDelete" data-id="grpDelete">Delete group</button></div></div>`
+        : `<div class="row"><button class="btn btn-prominent grow" data-act="grpSave" data-id="submit" ${sh.busy ? 'disabled aria-busy="true"' : ''}>${sh.busy ? 'Saving…' : 'Save'}</button>${d.id ? `<button class="btn btn-destructive" data-act="grpAskDelete" data-id="grpAskDelete">Delete group</button>` : ''}</div>`}
     </div>`;
 }
 async function saveGroup(sh) {

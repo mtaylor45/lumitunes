@@ -155,7 +155,7 @@ function lastRun(st) {
     return `<details class="note warn"><summary>The last update failed${st.finishedAt ? ` (${esc(when(st.finishedAt))})` : ''}: ${esc(st.message)}</summary>
       ${st.log?.length ? `<div class="log" aria-label="Update log">${st.log.map((l) => `<div>${esc(l)}</div>`).join('')}</div>` : ''}</details>`;
   }
-  return st.finishedAt ? `<p class="muted small" style="margin:0">Last update ${esc(when(st.finishedAt))}: ${esc(st.message)}</p>` : '';
+  return st.finishedAt ? `<p class="muted small">Last update ${esc(when(st.finishedAt))}: ${esc(st.message)}</p>` : '';
 }
 
 function updatesCard() {
@@ -172,19 +172,19 @@ function updatesCard() {
   }
   const again = `<button class="btn" data-act="checkUpdates" ${A.checking ? 'disabled aria-busy="true"' : ''}>${icon('refresh')} ${A.checking ? 'Checking…' : 'Check again'}</button>`;
   if (info.checkEnabled === false) {
-    return `<div class="card stack"><p style="margin:0">Update checks are turned off (<code>LUMITUNES_UPDATE_CHECK=off</code>).</p>${lastRun(st)}</div>`;
+    return `<div class="card stack"><p>Update checks are turned off (<code>LUMITUNES_UPDATE_CHECK=off</code>).</p>${lastRun(st)}</div>`;
   }
   let body;
   const c = A.check;
   if (A.checkError) body = `<p class="note warn" role="alert">${esc(A.checkError)}</p>`;
-  else if (!c) body = '<p class="muted" style="margin:0">Checking for updates…</p>';
+  else if (!c) body = '<p class="muted">Checking for updates…</p>';
   else if (c.updateAvailable) {
     const n = c.behindBy ?? c.commits.length;
     const list = c.commits.slice(0, 5).map((x) => `<li>${esc(x.message)}${x.date ? ` <span class="muted small">${esc(when(x.date))}</span>` : ''}</li>`).join('');
     body = `<div><div class="semibold">${n === 1 ? 'An update is available' : `${n} updates are available`}</div>
         <div class="muted small">Latest on ${esc(c.branch)}: ${esc(short(c.latest?.sha))}${c.latest?.date ? `, ${esc(when(c.latest.date))}` : ''}</div></div>
-      ${list ? `<ul class="changes">${list}</ul>${n > 5 ? `<p class="muted small" style="margin:0">…and ${n - 5} more. <a href="${esc(info.repoUrl)}/commits/${esc(c.branch)}" target="_blank" rel="noopener" style="color:var(--c1)">See all on GitHub</a></p>` : ''}` : ''}
-      ${u.installed ? `<button class="btn primary block" data-act="confirmUpdate">${icon('download')} Update</button>` : updaterMissing()}`;
+      ${list ? `<ul class="changes">${list}</ul>${n > 5 ? `<p class="muted small">…and ${n - 5} more. <a href="${esc(info.repoUrl)}/commits/${esc(c.branch)}" target="_blank" rel="noopener">See all on GitHub</a></p>` : ''}` : ''}
+      ${u.installed ? `<button class="btn btn-prominent btn-wide" data-act="confirmUpdate">${icon('download')} Update</button>` : updaterMissing()}`;
   } else if (c.updateAvailable === false) {
     body = `<div><div class="semibold">${c.status === 'behind' ? 'This build is newer than ' + esc(c.branch) : 'Lumitunes is up to date'}</div>
       <div class="muted small">Checked ${esc(when(c.checkedAt))}</div></div>`;
@@ -192,33 +192,35 @@ function updatesCard() {
     body = `<div><div class="semibold">Can't tell if an update is available</div>
         <div class="muted small">This build doesn't record which commit it was built from. Latest on ${esc(c.branch)}: ${esc(c.latest?.message ?? '')} (${esc(short(c.latest?.sha))}).</div></div>
       <p class="note">Updating once through the helper or <code>scripts/update.sh</code> records it, and later checks work.</p>
-      ${u.installed ? `<button class="btn block" data-act="confirmUpdate">${icon('download')} Update to the latest version</button>` : updaterMissing()}`;
+      ${u.installed ? `<button class="btn btn-wide" data-act="confirmUpdate">${icon('download')} Update to the latest version</button>` : updaterMissing()}`;
   }
   return `<div class="card stack" aria-live="polite">${body}${lastRun(st)}<div class="row">${again}</div></div>`;
 }
 
+// About sits under Settings: on phones (no sidebar) a back link leads there.
+const aboutHead = () => `<a class="btn btn-plain back-link" href="#settings">${icon('back')}<span>Settings</span></a><h1 class="large-title page-title">About</h1>`;
 function viewAbout() {
   ensureAbout();
   ensureClock();
   if (!A.info) {
-    return `<h2>About</h2><div class="card stack">${A.loadError
+    return `${aboutHead()}<h2>About</h2><div class="card stack">${A.loadError
       ? `<p class="note warn" role="alert">${esc(A.loadError)}</p><button class="btn" data-act="reloadAbout">${icon('refresh')} Try again</button>`
-      : '<p class="muted" style="margin:0">Loading…</p>'}</div>`;
+      : '<p class="muted">Loading…</p>'}</div>`;
   }
   const i = A.info;
   const build = i.commit
-    ? `<a href="${esc(i.repoUrl)}/commit/${esc(i.commit)}" target="_blank" rel="noopener" style="color:var(--c1)"><code>${esc(short(i.commit))}</code></a>${i.builtAt ? ` · ${esc(when(i.builtAt))}` : ''}`
+    ? `<a href="${esc(i.repoUrl)}/commit/${esc(i.commit)}" target="_blank" rel="noopener"><code>${esc(short(i.commit))}</code></a>${i.builtAt ? ` · ${esc(when(i.builtAt))}` : ''}`
     : '<span class="muted">Unknown</span>';
-  return `<h2>Lumitunes</h2>
+  return `${aboutHead()}<h2>Lumitunes</h2>
     <div class="card stack">
       <div class="row between"><span>Version</span><span class="semibold">${esc(i.version ?? 'Unknown')}</span></div>
       <div class="row between"><span>Build</span><span>${build}</span></div>
-      <div class="row between"><span>Server time</span><span>${clockSpan()} <span class="muted small">${esc(i.server?.timeZone ?? '')}</span></span></div>
+      <div class="row between"><span>Server time</span><span class="num">${clockSpan()} <span class="muted small">${esc(i.server?.timeZone ?? '')}</span></span></div>
     </div>
     <h2>Updates</h2>
     ${updatesCard()}
     <h2>About</h2>
-    <div class="card stack"><p style="margin:0">Lumitunes is open-source software for Sylvania LiteTunes. It isn't affiliated with Sylvania or Macnie.</p>
+    <div class="card stack"><p>Lumitunes is open-source software for Sylvania LiteTunes. It isn't affiliated with Sylvania or Macnie.</p>
       <div class="row"><a class="btn" href="${esc(i.repoUrl)}" target="_blank" rel="noopener">Source on GitHub</a><a class="btn" href="/PROTOCOL.md">Protocol notes</a></div></div>`;
 }
 
@@ -227,10 +229,10 @@ function sheetConfirmUpdate() {
   const n = c?.updateAvailable ? (c.behindBy ?? c.commits.length) : 0;
   return `<h3>Update Lumitunes?</h3>
     <div class="stack">
-      <p style="margin:0">Lumitunes downloads ${n ? `${n} new change${n === 1 ? '' : 's'}` : 'the latest version'} from GitHub, rebuilds and restarts.</p>
-      <p class="note" style="margin:0">The build takes a few minutes while the show keeps running. Music and lights stop for a few seconds when it restarts.</p>
-      <button class="btn primary block" data-act="startUpdate" data-id="startUpdate" ${A.requesting ? 'disabled aria-busy="true"' : ''}>${A.requesting ? 'Starting…' : 'Update now'}</button>
-      <button class="btn block" data-act="closeSheet" data-id="cancel">Cancel</button>
+      <p>Lumitunes downloads ${n ? `${n} new change${n === 1 ? '' : 's'}` : 'the latest version'} from GitHub, rebuilds and restarts.</p>
+      <p class="note">The build takes a few minutes while the show keeps running. Music and lights stop for a few seconds when it restarts.</p>
+      <button class="btn btn-prominent btn-wide" data-act="startUpdate" data-id="startUpdate" ${A.requesting ? 'disabled aria-busy="true"' : ''}>${A.requesting ? 'Starting…' : 'Update now'}</button>
+      <button class="btn btn-wide" data-act="closeSheet" data-id="cancel">Cancel</button>
     </div>`;
 }
 

@@ -1,5 +1,9 @@
 # Apple HIG pass: what changed and why
 
+> **Superseded in part.** The visual layer (tokens, materials, shell, tiles) has since been redone to the Lightwright
+> Liquid Glass style guide: see [LIQUID_GLASS.md](LIQUID_GLASS.md). The accessibility work recorded here (names,
+> focus, toasts, Dynamic Type, 44px targets) still applies; class names and token names below are historical.
+
 This pass brings the Lumitunes PWA in line with Apple's Human Interface Guidelines for
 accessibility, icons, colour, layout, materials and typography. The goal is an app that feels
 native on an iPhone home screen and works one-handed outdoors at night. Every existing feature,

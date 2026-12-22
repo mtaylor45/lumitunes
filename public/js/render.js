@@ -21,39 +21,59 @@ export function registerForm(name, fn) {
   forms[name] = fn;
 }
 
+// The current effect's two colours, for the stage only (the hero strip and effect art). Interface colour comes
+// from the product-line tint in lightwright.css, never from the effect, so the chrome stays legible in any theme.
 export function applyTheme() {
   const [c1, c2] = themeColors();
-  document.documentElement.style.setProperty('--c1', c1);
-  document.documentElement.style.setProperty('--c2', c2);
+  document.documentElement.style.setProperty('--fx1', c1);
+  document.documentElement.style.setProperty('--fx2', c2);
 }
 
-export const NAV = [['home', 'Home', 'home'], ['light', 'Light', 'bulb'], ['music', 'Music', 'music'], ['routines', 'Routines', 'clock'], ['settings', 'Settings', 'gear'], ['about', 'About', 'info']];
-// Pages that sit under a tab on phones: the tab bar keeps five tabs (HIG), so About is a sidebar entry on wide screens
-// and a row in Settings on phones, where the Settings tab stays lit while it is open.
-const WIDE_ONLY = new Set(['about']);
+// Four tabs on phones (Lightwright: 3-5 tabs). Settings is the toolbar gear on phones and sits at the foot of the
+// sidebar on wide screens, with About under it.
+export const NAV = [['home', 'Home', 'home'], ['light', 'Light', 'bulb'], ['music', 'Music', 'music'], ['routines', 'Routines', 'clock']];
+export const NAV_FOOT = [['settings', 'Settings', 'gear'], ['about', 'About', 'info']];
+// Pages that sit under another page: About lives under Settings, which stays marked while it is open.
 const PARENT = { about: 'settings' };
 
+const navLink = (r, [id, label, ic], cls = '') => `<a href="#${id}"${cls ? ` class="${cls}"` : ''}${r === id ? ' aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`;
+export function navHtml(r = route()) {
+  return {
+    tabs: NAV.map((n) => navLink(r, n)).join(''),
+    side: `<div class="side-brand" aria-hidden="true"><span class="logo"></span><span>Lumitunes</span></div>${NAV.map((n) => navLink(r, n)).join('')}
+      <div class="side-foot">${NAV_FOOT.map((n) => navLink(r, n, PARENT[r] === n[0] ? 'sub-current' : '')).join('')}</div>`,
+  };
+}
 export function renderNav() {
   const r = route();
-  $('#nav').innerHTML = NAV.map(([id, label, ic]) => {
-    const cls = [WIDE_ONLY.has(id) ? 'wide-only' : '', PARENT[r] === id ? 'sub-current' : ''].filter(Boolean).join(' ');
-    return `<a href="#${id}"${cls ? ` class="${cls}"` : ''} ${r === id ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`;
-  }).join('');
+  const h = navHtml(r);
+  const tabs = $('#nav'); if (tabs) tabs.innerHTML = h.tabs;
+  const side = $('#side'); if (side) side.innerHTML = h.side;
+  // The gear is the phone's way into Settings; it is marked while Settings or a page under it is open.
+  const gear = $('#gear');
+  if (gear) { if (r === 'settings' || PARENT[r] === 'settings') gear.setAttribute('aria-current', 'page'); else gear.removeAttribute('aria-current'); }
 }
 
-// ------------------------------------------------------------------ sheets
+// ------------------------------------------------------------------ sheets (the detail panel)
+// Phones: a glass sheet from the bottom. 900-1199px: a 372px panel on the right over a scrim. ≥1200px: the same
+// panel beside the page, which stays usable, so the panel is not modal there (no scrim, no inert, no focus trap).
+export const BESIDE_QUERY = '(min-width: 1200px)';
+export const panelBeside = () => typeof matchMedia === 'function' && matchMedia(BESIDE_QUERY).matches;
 // Re-rendering keeps focus on the element with the same data-id (the switcher refreshes from /ws while open).
 export function renderSheet() {
   const s = ui.sheet;
   const el = $('#sheet');
-  $('#sheet').hidden = $('#sheetBackdrop').hidden = !s;
-  // Everything behind an open sheet is inert, so VoiceOver and Tab stay in the sheet (aria-modal alone is not enough on iOS).
+  const modal = !!s && !panelBeside();
+  el.hidden = !s;
+  $('#sheetBackdrop').hidden = !modal;
+  if (s) el.setAttribute('aria-modal', String(modal)); else el.removeAttribute('aria-modal');
+  // Everything behind a modal sheet is inert, so VoiceOver and Tab stay in the sheet (aria-modal alone is not enough on iOS).
   const app = document.querySelector('.app');
-  if (app) app.inert = !!s;
+  if (app) { app.inert = modal; app.classList?.toggle('with-panel', !!s && !modal); }
   if (!s) return;
   const active = document.activeElement;
   const keep = el.contains(active) ? active.dataset.id : undefined;
-  el.innerHTML = (sheets[s.type] || (() => ''))();
+  el.innerHTML = `<div class="grabber" aria-hidden="true"></div><button type="button" class="icon-btn panel-x" data-act="closeSheet" aria-label="Close">${icon('x')}</button>${(sheets[s.type] || (() => ''))()}`;
   // The dialog is named by its heading. Multi-device sheets carry the id in their markup (devices.js), so the
   // name is a real aria-labelledby reference. Single-unit sheets keep their markup byte-identical (UX 11), so
   // they are named by the same heading text instead.
@@ -75,7 +95,9 @@ export function openSheet(sheet) {
   ui.opener = a && !$('#sheet').contains(a) ? a : null;
   ui.sheet = sheet;
   renderSheet();
-  $('#sheet').querySelector(sheet.focus || 'button, input, select')?.focus();
+  // First focus goes into the content, not to the panel's own Close button (Escape and Close both still work).
+  const el = $('#sheet');
+  (sheet.focus ? el.querySelector(sheet.focus) : [...el.querySelectorAll('button, input, select')].find((x) => !x.classList.contains('panel-x')))?.focus();
 }
 // Closing returns focus to the control that opened the sheet, if it is still on the page.
 export function closeSheet() {
@@ -107,6 +129,7 @@ export function renderView() {
   // Keep focus on the control that had it (by data-row) when the view is rebuilt from a /ws refresh.
   const had = view.contains(document.activeElement) ? document.activeElement.dataset.row : undefined;
   view.innerHTML = viewHtml(route());
+  globalThis.LW?.fillAll?.(view); // keep each slider's filled part under its thumb
   const want = ui.focusRow ?? had;
   ui.focusRow = null;
   if (want) view.querySelector(`[data-row="${CSS.escape(want)}"]`)?.focus({ preventScroll: true });
@@ -126,21 +149,22 @@ let miniObserver = null;
 export function syncMiniHeight(m = $('#mini')) {
   let h = 0;
   if (!m.hidden) {
-    // From the mini player's top edge to the bottom of the screen, less what the tab bar already covers
-    // (all of it on phones; nothing at ≥900px, where the tab bar is a sidebar).
+    // From the capsule's top edge to the top of the tab bar (phones), or to the bottom of the screen (wide screens,
+    // where the tab bar is a sidebar and the capsule floats on its own).
     const nav = $('#nav').getBoundingClientRect();
-    const navSpace = nav.width >= window.innerWidth / 2 ? window.innerHeight - nav.top : 0;
-    h = Math.max(0, Math.ceil(window.innerHeight - m.getBoundingClientRect().top - navSpace));
+    const floor = nav.height > 0 && nav.top > window.innerHeight / 2 ? nav.top : window.innerHeight;
+    h = Math.max(0, Math.ceil(floor - m.getBoundingClientRect().top));
   }
   document.documentElement.style.setProperty('--mini-h', `${h}px`);
   if (!miniObserver && typeof ResizeObserver === 'function') { miniObserver = new ResizeObserver(() => syncMiniHeight(m)); miniObserver.observe(m); }
 }
+// The now-playing capsule (Lightwright accessory): above the tab bar on phones, bottom centre on wide screens.
 function miniHtml(p) {
-  return `<div class="thumb">${safeArt(p.current.art) ? `<img src="${esc(safeArt(p.current.art))}" alt="">` : ''}</div>
-    <a class="grow np-link" href="#music"><div class="ellipsis strong">${esc(p.current.title)}</div><div class="ellipsis muted small">${esc(p.output?.name || '')}</div></a>
+  return `<div class="thumb">${safeArt(p.current.art) ? `<img src="${esc(safeArt(p.current.art))}" alt="">` : icon('music')}</div>
+    <a class="t np-link" href="#music"><b>${esc(p.current.title)}</b><span class="muted">${esc(p.status === 'playing' ? (p.output?.name || 'Playing') : 'Paused')}</span></a>
     <button class="icon-btn" data-act="toggle" aria-label="${p.status === 'playing' ? 'Pause' : 'Play'}">${icon(p.status === 'playing' ? 'pause' : 'play')}</button>
     <button class="icon-btn" data-act="next" aria-label="Next">${icon('next')}</button>
-    <div class="bar" data-live="minibar" style="width:${pct(livePos(), p.duration)}%"></div>`;
+    <div class="bar" data-live="minibar" aria-hidden="true" style="width:${pct(livePos(), p.duration)}%"></div>`;
 }
 
 // Topbar name. With several devices it is a button that opens the switcher. The button is only rebuilt
@@ -220,7 +244,10 @@ export function render() {
   ensureTarget();
   applyTheme();
   renderBrand();
-  $('#outputChip').innerHTML = `${icon('speaker')} ${esc(S.player.output?.name || 'No speaker')}`;
+  const out = $('#outputChip');
+  const outName = S.player.output?.name || 'No speaker';
+  out.innerHTML = `${icon('speaker')}<span>${esc(outName)}</span>`;
+  out.setAttribute('aria-label', `Speaker: ${outName}. Choose speaker`);
   renderNav();
   renderMini();
   // Don't rebuild the view under the user's fingers or while they're typing.
@@ -246,7 +273,7 @@ export function nextFocusIndex(count, index, shift) {
 
 // Keeps Tab inside the open sheet. Called from the document keydown listener in app.js. Does nothing with no sheet.
 export function trapFocus(ev) {
-  if (ev.key !== 'Tab' || !ui.sheet) return;
+  if (ev.key !== 'Tab' || !ui.sheet || panelBeside()) return;
   const items = [...$('#sheet').querySelectorAll(FOCUSABLE)];
   ev.preventDefault();
   const n = nextFocusIndex(items.length, items.indexOf(document.activeElement), ev.shiftKey);
