@@ -28,8 +28,11 @@ function bindToast(t) {
   t.addEventListener('pointerenter', pause); t.addEventListener('focusin', pause);
   t.addEventListener('pointerleave', resume); t.addEventListener('focusout', () => setTimeout(resume, 0));
   $('#toastClose')?.addEventListener('click', hideToast);
+  $('#toastAction')?.addEventListener('click', async () => { const fn = toastFn; hideToast(); if (fn) { try { await fn(); } catch { /* toast already shown */ } } });
 }
-export function toast(msg, err = false) {
+let toastFn = null; // the toast's action button, when it has one (e.g. "Turn back on" after Stop)
+// action: { label, run } adds one button to the toast. A toast with an action stays until used or dismissed.
+export function toast(msg, err = false, action = null) {
   const t = $('#toast');
   bindToast(t);
   const pol = toastPolicy(err);
@@ -37,13 +40,16 @@ export function toast(msg, err = false) {
   t.setAttribute('role', pol.role);
   t.setAttribute('aria-live', err ? 'assertive' : 'polite');
   ($('#toastMsg') ?? t).textContent = msg;
-  const x = $('#toastClose'); if (x) x.hidden = !pol.dismissible;
+  const a = $('#toastAction');
+  toastFn = action?.run ?? null;
+  if (a) { a.hidden = !action; a.textContent = action?.label ?? ''; }
+  const x = $('#toastClose'); if (x) x.hidden = !(pol.dismissible || action);
   t.hidden = false;
   toastSeq += 1; toastErr = err ? toastSeq : 0;
-  armToast(pol.timeout);
+  armToast(action ? null : pol.timeout);
 }
 export function hideToast() {
-  clearTimeout(toastT); toastT = null; toastErr = 0; toastPaused = false;
+  clearTimeout(toastT); toastT = null; toastErr = 0; toastPaused = false; toastFn = null;
   const t = $('#toast');
   if (t.contains(document.activeElement)) document.querySelector('#view')?.focus({ preventScroll: true });
   t.hidden = true;

@@ -1,0 +1,375 @@
+/*
+ * Lightwright UI: tokens, glass and components.
+ * Generated from the Lightwright design system. No build step, no web fonts, no network requests.
+ * Usage: <html data-line="light" data-theme="night" data-glass="clear">, app root class="lw".
+ */
+/* ===== 1. Tokens ===== */
+:root, [data-theme="night"] {
+  color-scheme: dark;
+  --ground: #0b0e14;
+  --surface: #151a23;
+  --surface-2: #1e2531;
+  --surface-3: #2b3443;
+  --ink: #f2f4f8;
+  --ink-2: #b4bdcb;
+  --ink-3: #97a2b4;
+  --line: #2b3443;
+  --line-control: #707c90;
+  --focus: #7fd6ff;
+  --stage: #05070b;
+  --on-stage: #f2f4f8;
+  --glass-fill: #1a2130a8;
+  --glass-fill-thick: #1a2130e0;
+  --glass-solid: #222a38;
+  --glass-press: #ffffff24;
+  --glass-rim: #ffffff5c;
+  --glass-rim-side: #ffffff14;
+  --light-fill: #ffb020;
+  --on-light: #1f1400;
+  --light-track: #ffb020;
+  --light-ink: #ffc14d;
+  --sound-fill: #a996ff;
+  --on-sound: #170c3d;
+  --sound-track: #a996ff;
+  --sound-ink: #b9a9ff;
+  --home-fill: #2fd3ea;
+  --on-home: #00252c;
+  --home-track: #2fd3ea;
+  --home-ink: #5fdff0;
+  --live: #4ade98;
+  --stop-fill: #d42a38;
+  --on-stop: #ffffff;
+  --stop-ink: #ff9296;
+  --bulb-red: #ff3b5c;
+  --bulb-amber: #ffb020;
+  --bulb-green: #3ddc84;
+  --bulb-cyan: #22d3ee;
+  --bulb-violet: #8b6cff;
+}
+[data-theme="day"] {
+  color-scheme: light;
+  --ground: #edeff3;
+  --surface: #ffffff;
+  --surface-2: #f3f5f8;
+  --surface-3: #d9dee6;
+  --ink: #10141c;
+  --ink-2: #434c5b;
+  --ink-3: #566070;
+  --line: #d9dee6;
+  --line-control: #7b8596;
+  --focus: #0059c9;
+  --stage: #141a26;
+  --on-stage: #f2f4f8;
+  --glass-fill: #ffffffb3;
+  --glass-fill-thick: #f7f8fbeb;
+  --glass-solid: #ffffff;
+  --glass-press: #10141c14;
+  --glass-rim: #ffffffff;
+  --glass-rim-side: #10141c1a;
+  --light-fill: #ffb020;
+  --on-light: #1f1400;
+  --light-track: #bd7100;
+  --light-ink: #8a5200;
+  --sound-fill: #6a4be0;
+  --on-sound: #ffffff;
+  --sound-track: #6a4be0;
+  --sound-ink: #5a3bd0;
+  --home-fill: #007488;
+  --on-home: #ffffff;
+  --home-track: #007488;
+  --home-ink: #006a7d;
+  --live: #0a7546;
+  --stop-fill: #d42a38;
+  --on-stop: #ffffff;
+  --stop-ink: #b01f2c;
+  --bulb-red: #ff3b5c;
+  --bulb-amber: #ffb020;
+  --bulb-green: #3ddc84;
+  --bulb-cyan: #22d3ee;
+  --bulb-violet: #8b6cff;
+}
+@media (prefers-contrast: more) {
+:root, [data-theme="night"] {
+  --ground: #000000;
+  --surface: #0d1118;
+  --surface-2: #161c26;
+  --surface-3: #3a4558;
+  --ink: #ffffff;
+  --ink-2: #dfe5ee;
+  --ink-3: #cbd3df;
+  --line: #97a2b4;
+  --line-control: #cbd3df;
+  --focus: #7fd6ff;
+  --stage: #05070b;
+  --on-stage: #f2f4f8;
+  --glass-fill: #0d1118;
+  --glass-fill-thick: #0d1118;
+  --glass-solid: #0d1118;
+  --glass-press: #ffffff3d;
+  --glass-rim: #ffffff;
+  --glass-rim-side: #ffffff;
+  --light-fill: #ffb020;
+  --on-light: #1f1400;
+  --light-track: #ffb020;
+  --light-ink: #ffd685;
+  --sound-fill: #a996ff;
+  --on-sound: #170c3d;
+  --sound-track: #a996ff;
+  --sound-ink: #d8ceff;
+  --home-fill: #2fd3ea;
+  --on-home: #00252c;
+  --home-track: #2fd3ea;
+  --home-ink: #a4eef8;
+  --live: #8ff0c0;
+  --stop-fill: #b81826;
+  --on-stop: #ffffff;
+  --stop-ink: #ffc2c4;
+  --bulb-red: #ff3b5c;
+  --bulb-amber: #ffb020;
+  --bulb-green: #3ddc84;
+  --bulb-cyan: #22d3ee;
+  --bulb-violet: #8b6cff;
+}
+[data-theme="day"] {
+  --ground: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f3f5f8;
+  --surface-3: #c3cad5;
+  --ink: #000000;
+  --ink-2: #222936;
+  --ink-3: #333c4a;
+  --line: #566070;
+  --line-control: #333c4a;
+  --focus: #0059c9;
+  --stage: #141a26;
+  --on-stage: #f2f4f8;
+  --glass-fill: #ffffff;
+  --glass-fill-thick: #ffffff;
+  --glass-solid: #ffffff;
+  --glass-press: #10141c2e;
+  --glass-rim: #000000;
+  --glass-rim-side: #000000;
+  --light-fill: #ffb020;
+  --on-light: #1f1400;
+  --light-track: #bd7100;
+  --light-ink: #6b3f00;
+  --sound-fill: #6a4be0;
+  --on-sound: #ffffff;
+  --sound-track: #6a4be0;
+  --sound-ink: #43289f;
+  --home-fill: #007488;
+  --on-home: #ffffff;
+  --home-track: #007488;
+  --home-ink: #004e5c;
+  --live: #04512f;
+  --stop-fill: #b81826;
+  --on-stop: #ffffff;
+  --stop-ink: #8a0f1b;
+  --bulb-red: #ff3b5c;
+  --bulb-amber: #ffb020;
+  --bulb-green: #3ddc84;
+  --bulb-cyan: #22d3ee;
+  --bulb-violet: #8b6cff;
+}
+}
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --radius-inner: 10px;
+  --radius-card: 22px;
+  --radius-sheet: 34px;
+  --radius-pill: 999px;
+  --target-touch: 44px;
+  --target-pointer: 32px;
+  --blur-glass: 22px;
+  --blur-edge: 8px;
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+}
+.large-title { font: 700 2.125rem/2.5625rem var(--font-sans); letter-spacing: -0.02em; }
+.title-1 { font: 700 1.75rem/2.125rem var(--font-sans); letter-spacing: -0.018em; }
+.title-2 { font: 700 1.375rem/1.75rem var(--font-sans); letter-spacing: -0.012em; }
+.title-3 { font: 600 1.25rem/1.5625rem var(--font-sans); letter-spacing: -0.01em; }
+.headline { font: 600 1.0625rem/1.375rem var(--font-sans); letter-spacing: -0.006em; }
+.body { font: 400 1.0625rem/1.375rem var(--font-sans); letter-spacing: -0.006em; }
+.callout { font: 400 1rem/1.3125rem var(--font-sans); letter-spacing: -0.004em; }
+.subhead { font: 400 0.9375rem/1.25rem var(--font-sans); letter-spacing: 0em; }
+.footnote { font: 400 0.8125rem/1.125rem var(--font-sans); letter-spacing: 0em; }
+.caption { font: 500 0.75rem/1rem var(--font-sans); letter-spacing: 0em; }
+.tab-label { font: 600 0.6875rem/0.8125rem var(--font-sans); letter-spacing: 0em; }
+/* ===== 2. Base ===== */
+.lw, .lw * { box-sizing: border-box; }
+.lw { font: 400 1.0625rem/1.375rem var(--font-sans); letter-spacing: -0.006em; color: var(--ink); -webkit-font-smoothing: antialiased; }
+:where(.lw) :is(h1, h2, h3, p, ul) { margin: 0; padding: 0; }
+.lw ul { list-style: none; }
+:where(.lw) :is(button, input, select, textarea) { font: inherit; letter-spacing: inherit; color: inherit; }
+.lw :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.lw svg.i { width: 1.25em; height: 1.25em; fill: currentColor; flex: none; display: block; }
+.lw .muted { color: var(--ink-2); }
+.lw .num { font-variant-numeric: tabular-nums; }
+
+/* Product line. One attribute on <html> re-tints the whole app. */
+:root, [data-line="light"] { --tint-fill: var(--light-fill); --on-tint: var(--on-light); --tint-ink: var(--light-ink); --tint-track: var(--light-track); }
+[data-line="sound"] { --tint-fill: var(--sound-fill); --on-tint: var(--on-sound); --tint-ink: var(--sound-ink); --tint-track: var(--sound-track); }
+[data-line="home"] { --tint-fill: var(--home-fill); --on-tint: var(--on-home); --tint-ink: var(--home-ink); --tint-track: var(--home-track); }
+
+/* ===== 3. Glass =====
+   Controls and navigation only. Never on cards or rows, never glass on glass.
+   Solid is the default; blur is added only where the browser supports it. */
+.glass, .glass-thick {
+  position: relative; border-radius: var(--radius-pill); color: var(--ink);
+  background: var(--glass-solid);
+  box-shadow: 0 0 0 1px var(--glass-rim-side), 0 10px 30px rgba(0,0,0,.28), 0 2px 6px rgba(0,0,0,.16);
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .glass { background: var(--glass-fill); -webkit-backdrop-filter: blur(var(--blur-glass)) saturate(1.8); backdrop-filter: blur(var(--blur-glass)) saturate(1.8); }
+  .glass-thick { background: var(--glass-fill-thick); -webkit-backdrop-filter: blur(34px) saturate(1.6); backdrop-filter: blur(34px) saturate(1.6); }
+}
+/* The rim: light catches the top and bottom edge and falls off at the sides. */
+.glass::before, .glass-thick::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(180deg, var(--glass-rim), var(--glass-rim-side) 38%, var(--glass-rim-side) 66%, var(--glass-rim));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+/* Safari does not expose Reduce Transparency to pages, so the app also has its own switch. */
+[data-glass="solid"] .glass, [data-glass="solid"] .glass-thick { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (prefers-reduced-transparency: reduce) { .glass, .glass-thick { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-contrast: more) { .glass, .glass-thick { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* Scroll edge: content fades before it passes under a floating bar. */
+.scroll-edge { position: absolute; left: 0; right: 0; bottom: 0; height: 150px; pointer-events: none; background: linear-gradient(0deg, var(--ground) 46%, transparent); }
+
+/* ===== 4. Buttons ===== */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; border-radius: var(--radius-pill); background: var(--surface-3); color: var(--ink); font-weight: 600; white-space: nowrap; cursor: pointer; text-decoration: none; transition: transform .18s, filter .18s; }
+.btn:active { transform: scale(.97); }
+.btn:hover { filter: brightness(1.08); }
+.btn-prominent { background: var(--tint-fill); color: var(--on-tint); }
+.btn-stop { background: var(--stop-fill); color: var(--on-stop); }
+.btn-plain { background: transparent; color: var(--tint-ink); padding: 0 8px; }
+.btn-destructive { color: var(--stop-ink); }
+.btn-lg { min-height: 52px; padding: 0 26px; }
+.btn-wide { width: 100%; }
+.icon-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink); cursor: pointer; font-size: 1.0625rem; }
+.icon-btn[aria-pressed="true"], .icon-btn[aria-selected="true"] { background: var(--glass-press); }
+.bar-group { display: inline-flex; align-items: center; padding: 3px; gap: 2px; }
+.bar-group .btn { background: transparent; min-height: 44px; }
+
+/* ===== 5. Switch ===== */
+.switch { position: relative; display: inline-block; width: 58px; height: 44px; flex: none; cursor: pointer; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.switch span { position: absolute; left: 0; right: 0; top: 7px; height: 30px; border-radius: 15px; background: var(--surface-3); box-shadow: inset 0 0 0 1.5px var(--line-control); transition: background .2s; pointer-events: none; }
+.switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 34px; height: 24px; border-radius: 12px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); transition: transform .28s cubic-bezier(.3,1.4,.5,1); }
+.switch input:checked + span { background: var(--tint-track); box-shadow: none; }
+.switch input:checked + span::after { transform: translateX(18px); }
+.switch input:active + span::after { background: rgba(255,255,255,.72); transform: scale(1.12); }
+.switch input:checked:active + span::after { transform: translateX(18px) scale(1.12); }
+.switch input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* ===== 6. Segmented control and chips ===== */
+.segmented { display: flex; padding: 3px; gap: 2px; border-radius: var(--radius-pill); background: var(--surface-3); }
+.segmented button { flex: 1; min-height: 38px; padding: 0 14px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink-2); font-weight: 600; font-size: .9375rem; white-space: nowrap; cursor: pointer; position: relative; }
+.segmented button::after { content: ""; position: absolute; inset: -3px 0; }
+.segmented button[aria-selected="true"], .segmented button[aria-pressed="true"], .segmented button[aria-checked="true"] { background: var(--ink); color: var(--ground); }
+.chips { display: flex; gap: 8px; }
+.chip { min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--radius-pill); background: var(--surface); color: var(--ink-2); font-weight: 600; font-size: .9375rem; white-space: nowrap; cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--ground); }
+
+/* ===== 7. Level strip =====
+   The signature control. Every segment is a real light, a slice of audio or a step of a
+   device. Tall segments are within the level, short ones are above it. Drag anywhere. */
+.strip { position: relative; height: 44px; border-radius: var(--radius-inner); background: var(--stage); overflow: hidden; touch-action: pan-y; }
+.strip .px { position: absolute; inset: 0 8px; display: flex; align-items: center; gap: 2px; }
+.strip .px i { flex: 1; height: 8px; min-width: 1px; border-radius: 3px; }
+.strip .hi i { height: 28px; }
+.strip .off { box-shadow: inset 0 0 0 1px rgba(255,255,255,.26); }
+.strip .mark { position: absolute; top: 4px; bottom: 4px; width: 5px; margin-left: -2.5px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 2px var(--stage); pointer-events: none; }
+.strip input[type="range"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.strip:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.strip-lg { height: 64px; border-radius: 16px; }
+.strip-lg .px { inset: 0 12px; }
+.strip-lg .hi i { height: 44px; }
+
+/* ===== 8. Slider for plain values (speed, white, intensity) ===== */
+.slider { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; margin: 0; background: transparent; cursor: pointer; }
+.slider::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: var(--track, linear-gradient(90deg, var(--tint-track) var(--v, 50%), var(--surface-3) var(--v, 50%))); }
+.slider::-moz-range-track { height: 8px; border-radius: 4px; background: var(--track, linear-gradient(90deg, var(--tint-track) var(--v, 50%), var(--surface-3) var(--v, 50%))); }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 34px; height: 24px; margin-top: -8px; border-radius: 12px; border: 0; background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.45), 0 0 0 1px rgba(16,20,28,.14); transition: transform .18s, background .18s; }
+.slider::-moz-range-thumb { width: 34px; height: 24px; border-radius: 12px; border: 0; background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.45), 0 0 0 1px rgba(16,20,28,.14); }
+.slider:active::-webkit-slider-thumb { transform: scale(1.25); background: rgba(255,255,255,.7); }
+.field { display: grid; grid-template-columns: 92px 1fr 48px; align-items: center; gap: 10px; }
+.field label { font-size: .9375rem; color: var(--ink-2); }
+.field output { text-align: right; font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.input { width: 100%; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-control); border-radius: var(--radius-inner); background: var(--surface-2); }
+
+/* ===== 9. Cards, rows, scenes ===== */
+.card { background: var(--surface); border-radius: var(--radius-card); padding: 16px; }
+.row { display: flex; align-items: center; gap: 12px; }
+.row .t { flex: 1; min-width: 0; }
+.row .t b, .row .t span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .t b { font-weight: 600; }
+.row .t span { font-size: .9375rem; line-height: 1.25rem; color: var(--ink-2); }
+.list { background: var(--surface); border-radius: var(--radius-card); overflow: hidden; }
+.list > li { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; position: relative; }
+.list > li + li::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; height: 1px; background: var(--line); }
+.light-card { display: grid; gap: 10px; padding: 12px 14px 14px; }
+.light-card[data-selected="true"] { box-shadow: 0 0 0 2px var(--ink); }
+.scene { position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: var(--radius-card); overflow: hidden; text-align: left; background: var(--surface); cursor: pointer; }
+.scene .art { display: block; height: 104px; }
+.scene .cap { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 8px 14px; }
+.scene .cap b { font-weight: 600; font-size: .9375rem; line-height: 1.2; }
+.scene[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--ground), 0 0 0 5px var(--ink); }
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: .9375rem; font-weight: 600; }
+.status svg.i { font-size: .8125rem; }
+.status-live { color: var(--live); }
+.status-error { color: var(--stop-ink); }
+
+/* ===== 10. Tab bar, accessory and stop ===== */
+.dock { display: grid; grid-template-columns: 1fr 62px; gap: 10px; }
+.dock .accessory { grid-column: 1 / -1; }
+.tabbar { display: flex; height: 62px; padding: 4px; }
+.tabbar a, .tabbar button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink); font-size: .6875rem; line-height: .8125rem; font-weight: 600; text-decoration: none; cursor: pointer; letter-spacing: 0; }
+.tabbar svg.i { width: 24px; height: 24px; }
+.tabbar [aria-current="page"], .tabbar [aria-selected="true"] { background: var(--glass-press); }
+.stop-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 62px; height: 62px; border: 0; border-radius: var(--radius-pill); background: var(--stop-fill); color: var(--on-stop); font-size: .6875rem; line-height: .8125rem; font-weight: 700; letter-spacing: 0; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 10px 30px rgba(0,0,0,.28); }
+.stop-btn svg.i { width: 22px; height: 22px; }
+.stop-btn:active { transform: scale(.94); }
+.stop-btn:disabled { opacity: .6; cursor: default; }
+.accessory { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 6px 6px 10px; }
+.accessory .thumb { width: 40px; height: 40px; border-radius: 12px; flex: none; }
+.accessory .t { flex: 1; min-width: 0; }
+.accessory .t b, .accessory .t span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.accessory .t b { font-size: .9375rem; line-height: 1.2rem; font-weight: 600; }
+.accessory .t span { font-size: .8125rem; line-height: 1.05rem; }
+
+/* ===== 11. Sidebar, sheet ===== */
+.sidebar { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: var(--radius-sheet); }
+.sidebar h2 { font-size: .8125rem; line-height: 1.125rem; font-weight: 600; color: var(--ink-2); padding: 18px 12px 6px; }
+.sidebar a { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; border-radius: 22px; color: var(--ink); text-decoration: none; font-size: .9375rem; font-weight: 500; }
+.sidebar a[aria-current] { background: var(--glass-press); font-weight: 600; }
+.sidebar a .n { margin-left: auto; color: var(--ink-2); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.sheet { border-radius: var(--radius-sheet); padding: 12px 20px 20px; }
+.grabber { width: 40px; height: 5px; border-radius: 3px; background: var(--line-control); margin: 0 auto 10px; }
+
+/* ===== 12. Timeline ===== */
+.tl-lane { position: relative; height: 56px; border-radius: 14px; background-color: var(--surface-2); }
+.tl-step { position: absolute; display: flex; align-items: flex-start; top: 4px; bottom: 4px; border: 0; border-radius: var(--radius-inner); padding: 6px 12px 0; text-align: left; overflow: hidden; background: var(--stage); color: var(--on-stage); font-size: .8125rem; line-height: 1.125rem; font-weight: 600; white-space: nowrap; cursor: grab; }
+.tl-step i { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; }
+.tl-step[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* ===== 13. Pointer and motion ===== */
+@media (pointer: fine) { .chip, .bar-group .btn, .bar-group .icon-btn { min-height: 38px; } .bar-group .icon-btn { width: 38px; height: 38px; } }
+/* lightwright-ui.js sets data-motion. Without it the page still follows the device. */
+[data-motion="reduce"] :is(.lw, .lw *), [data-motion="reduce"] :is(.lw, .lw *)::before, [data-motion="reduce"] :is(.lw, .lw *)::after { animation: none; transition: none; }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion]) .lw * { animation: none; transition: none; } }
+
+/* ===== 14. Pattern art ===== */
+.scene .art,.thumbart,.fxart{display:block}
+.thumbart{border-radius:10px;width:100%}
+.tl-step .tlart{position:absolute;left:0;right:0;bottom:0}

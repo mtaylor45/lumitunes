@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Manual HIG audit (NOT part of `npm test`; needs Playwright + Chromium). See docs/HIG_CHANGES.md.
+// Manual Liquid Glass / HIG audit (NOT part of `npm test`; needs Playwright + Chromium). See docs/LIQUID_GLASS.md.
 //
 //   node test/ui/hig-audit.mjs [outDir]          default outDir: docs/screenshots/hig
 //
@@ -8,11 +8,12 @@
 //   - writes <outDir>/<viewport>/<mode>/<state>.png
 //   - measures every visible control with getBoundingClientRect and reports any under 44x44 CSS px
 //   - checks the page has no horizontal overflow and that nothing hides the last row of the view
-//   - with Reduce Transparency: no element has an active backdrop-filter
+//   - with Reduce Transparency or Glass: Solid, no element has an active backdrop-filter; otherwise at most four do
 //   - with Reduce Motion: after interacting, no animation is running and the tap/switch transitions are off
 //   - runs axe-core (contrast, names, target size) when it can be resolved: from node_modules, or from the
 //     directory in $AXE_DIR. It is never a dependency of the app.
-// Modes: default, contrast (prefers-contrast: more), transparency (prefers-reduced-transparency: reduce),
+// Modes: default (dark), day (the light theme), solid (Glass: Solid), contrast (prefers-contrast: more),
+// transparency (prefers-reduced-transparency: reduce),
 // large (root font at 53px, the iOS AX5 Body size; 390 only), forced (forced-colors: active; 390 only).
 // Exit code 1 if any check fails. A JSON report is written to <outDir>/report.json.
 import fs from 'node:fs';
@@ -26,11 +27,13 @@ const REPO = path.resolve(HERE, '..', '..');
 const require = createRequire(import.meta.url);
 const OUT = path.resolve(process.argv[2] || path.join(REPO, 'docs', 'screenshots', 'hig'));
 
-const VIEWPORTS = [{ id: '390x844', width: 390, height: 844 }, { id: '1024x1366', width: 1024, height: 1366 }];
+const VIEWPORTS = [{ id: '390x844', width: 390, height: 844 }, { id: '1024x1366', width: 1024, height: 1366 }, { id: '1440x900', width: 1440, height: 900 }];
 const MODES = {
   default: {},
+  day: { prefs: { 'lw-theme': 'day' } },
+  solid: { prefs: { 'lw-glass': 'solid' }, noBlur: true },
   contrast: { features: [{ name: 'prefers-contrast', value: 'more' }] },
-  transparency: { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] },
+  transparency: { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }], noBlur: true },
   large: { large: true, only: '390x844' },
   forced: { features: [{ name: 'forced-colors', value: 'active' }], only: '390x844', noAxe: true },
 };
@@ -38,6 +41,8 @@ const MODES = {
 const STATES = [
   { id: 'home', route: 'home' },
   { id: 'light', route: 'light' },
+  { id: 'timer', route: 'light', open: '[data-act="sheet"][data-sheet="timer"]' },
+  { id: 'output', route: 'music', ma: false, open: '#outputChip' },
   { id: 'music-local', route: 'music', ma: false },
   { id: 'music-queue', route: 'music', ma: false, pre: '[data-act="tab"][data-tab="queue"]' },
   { id: 'music-ma', route: 'music', ma: true },
@@ -45,6 +50,7 @@ const STATES = [
   { id: 'editor-scene', route: 'routines', open: '[data-act="editScene"][data-id]' },
   { id: 'editor-schedule', route: 'routines', open: '[data-act="editSchedule"]:not([data-id])' },
   { id: 'settings', route: 'settings' },
+  { id: 'about', route: 'about' },
   { id: 'switcher', route: 'home', open: '#deviceName' },
 ];
 
@@ -65,23 +71,26 @@ const MEASURE = () => {
     if (el.tagName === 'A' && el.closest('p, li.prose') && !el.matches('.btn, .chip')) continue; // inline text link (WCAG 2.5.8 inline exception)
     if (el.closest('.effect') && el !== el.closest('.effect')) continue; // decorative span inside an effect tile button
     const r = el.getBoundingClientRect();
-    // The hit area is the box plus any ::before overlay that extends it.
-    const b = getComputedStyle(el, '::before');
+    // The hit area is the box plus any ::before/::after overlay that extends it.
     let w = r.width; let h = r.height;
-    if (b.content !== 'none' && b.position === 'absolute') {
+    for (const pseudo of ['::before', '::after']) {
+      const b = getComputedStyle(el, pseudo);
+      if (b.content === 'none' || b.position !== 'absolute') continue;
       const px = (v) => (v === 'auto' ? 0 : parseFloat(v) || 0);
       w = Math.max(w, r.width - px(b.left) - px(b.right)); h = Math.max(h, r.height - px(b.top) - px(b.bottom));
     }
-    if (w < 43.5 || h < 43.5) small.push(`${el.tagName.toLowerCase()}${el.className ? '.' + String(el.className).trim().split(/\s+/).join('.') : ''}${el.dataset.act ? `[data-act=${el.dataset.act}]` : ''} "${(el.getAttribute('aria-label') || el.textContent || el.value || '').trim().slice(0, 30)}" ${Math.round(w)}x${Math.round(h)}`);
+    // 44px for touch; Lightwright allows 32px controls for a fine pointer (mouse or trackpad), never for touch.
+    const min = matchMedia('(pointer: fine)').matches ? 31.5 : 43.5;
+    if (w < min || h < min) small.push(`${el.tagName.toLowerCase()}${el.className ? '.' + String(el.className).trim().split(/\s+/).join('.') : ''}${el.dataset.act ? `[data-act=${el.dataset.act}]` : ''} "${(el.getAttribute('aria-label') || el.textContent || el.value || '').trim().slice(0, 30)}" ${Math.round(w)}x${Math.round(h)}`);
   }
   const overflowX = document.documentElement.scrollWidth - window.innerWidth;
-  const wide = overflowX > 1 ? [...document.querySelectorAll('#view *, .topbar *, #sheet *')].filter((el) => vis(el) && el.getBoundingClientRect().right > window.innerWidth + 1 && ![...el.children].some((c) => c.getBoundingClientRect().right > window.innerWidth + 1)).slice(0, 4).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).trim().replace(/\s+/g, '.')}`) : [];
+  const wide = overflowX > 1 ? [...document.querySelectorAll('#view *, .toolbar *, #sheet *')].filter((el) => vis(el) && el.getBoundingClientRect().right > window.innerWidth + 1 && ![...el.children].some((c) => c.getBoundingClientRect().right > window.innerWidth + 1)).slice(0, 4).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).trim().replace(/\s+/g, '.')}`) : [];
   const blur = [...document.querySelectorAll('*')].filter((el) => { const cs = getComputedStyle(el); const f = cs.backdropFilter || cs.webkitBackdropFilter; return f && f !== 'none' && vis(el); }).map((el) => el.id || el.className);
   // Text that spills out of its box (intentional ellipsis and sideways-scrolling rows excepted).
-  const spill = [...document.querySelectorAll('#view *, .topbar *, #sheet *, #mini *')].filter((el) => {
+  const spill = [...document.querySelectorAll('#view *, .toolbar *, #sheet *, #mini *')].filter((el) => {
     if (!vis(el) || el.clientWidth === 0 || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) return false;
     const cs = getComputedStyle(el);
-    if (cs.display === 'inline' || cs.textOverflow === 'ellipsis' || /auto|scroll/.test(cs.overflowX) || el.closest('.ellipsis, select, .chips')) return false;
+    if (cs.display === 'inline' || cs.textOverflow === 'ellipsis' || /auto|scroll/.test(cs.overflowX) || el.closest('.ellipsis, select, .scroll-row')) return false;
     return el.scrollWidth > el.clientWidth + 1;
   }).slice(0, 4).map((el) => `${el.tagName.toLowerCase()}.${String(el.className).trim().replace(/\s+/g, '.')} "${el.textContent.trim().slice(0, 24)}"`);
   return { small, overflowX, wide, blur, spill };
@@ -97,8 +106,9 @@ const COVERED = () => {
   if (!last) return null;
   const r = last.getBoundingClientRect();
   if (sheet) return r.bottom > window.innerHeight + 1 ? `sheet: last item ends at ${Math.round(r.bottom)} > ${window.innerHeight}` : null;
-  const bars = ['#nav', '#mini'].map((s) => document.querySelector(s)).filter((e) => e && !e.hidden && getComputedStyle(e).position === 'fixed').map((e) => e.getBoundingClientRect())
-    .filter((b) => b.width < window.innerWidth * 0.5 ? false : true); // the ≥900px sidebar is beside the content, not over it
+  // The floating bars over the content: the tab bar and Stop (phones) and the capsule (all sizes). The sidebar is beside it.
+  const bars = ['#dock', '#nav', '#mini', '#stopBtn'].map((s) => document.querySelector(s)).filter((e) => e && !e.hidden && getComputedStyle(e).position === 'fixed').map((e) => e.getBoundingClientRect())
+    .filter((b) => b.height > 0 && b.top > window.innerHeight / 2);
   const top = Math.min(window.innerHeight, ...bars.map((b) => b.top));
   return r.bottom > top + 1 ? `last item ends at ${Math.round(r.bottom)}, under a bar at ${Math.round(top)}` : null;
 };
@@ -106,7 +116,7 @@ const COVERED = () => {
 const MOTION = () => {
   const running = document.getAnimations().filter((a) => a.playState === 'running').map((a) => a.animationName || a.transitionProperty || 'animation');
   const dur = (sel, pseudo) => { const el = document.querySelector(sel); return el ? getComputedStyle(el, pseudo).transitionDuration : '0s'; };
-  const transitions = { effect: dur('.effect'), switch: dur('.switch'), knob: dur('.switch', '::after'), glow: dur('.hero .glow') };
+  const transitions = { effect: dur('.effect'), switch: dur('.switch span'), knob: dur('.switch span', '::after'), button: dur('.btn') };
   return { running, transitions };
 };
 
@@ -132,7 +142,10 @@ async function main() {
     for (const vp of VIEWPORTS) {
       for (const [mode, m] of Object.entries(MODES)) {
         if (m.only && m.only !== vp.id) continue;
-        const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1, serviceWorkers: 'block', reducedMotion: 'reduce', colorScheme: 'dark' });
+        // The phone viewport is a touch screen (pointer: coarse), so the 44px rule applies there in full.
+        const touch = vp.width < 900 ? { hasTouch: true, isMobile: true } : {};
+        const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1, serviceWorkers: 'block', reducedMotion: 'reduce', colorScheme: 'dark', ...touch });
+        if (m.prefs) await ctx.addInitScript((p) => { try { for (const [k, v] of Object.entries(p)) localStorage.setItem(k, v); } catch { /* about:blank */ } }, m.prefs);
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', (e) => errors.push(String(e)));
@@ -145,7 +158,7 @@ async function main() {
           if (st.ma) await env.playOnMa().catch(() => {});
           await page.goto('about:blank');
           await page.goto(`${base}/#${st.route}`, { waitUntil: 'load' });
-          await page.waitForFunction(() => document.querySelector('#view')?.innerHTML.length > 50 && document.querySelector('#nav')?.children.length === 5, null, { timeout: 10000 });
+          await page.waitForFunction(() => document.querySelector('#view')?.innerHTML.length > 50 && document.querySelector('#nav')?.children.length === 4, null, { timeout: 10000 });
           if (m.large) await page.addStyleTag({ content: 'html { font-size: 53px !important; }' }); // iOS AX5 Body size
           if (st.pre) await page.click(st.pre);
           if (st.open) { await page.click(st.open); await page.waitForSelector('#sheet:not([hidden])', { timeout: 5000 }); }
@@ -168,7 +181,8 @@ async function main() {
             ...(r.overflowX > 1 ? [`horizontal overflow ${r.overflowX}px: ${r.wide.join(', ')}`] : []),
             ...r.spill.map((x) => `text spills out of its box: ${x}`),
             ...(r.covered ? [`covered: ${r.covered}`] : []),
-            ...(mode === 'transparency' && r.blur.length ? [`blur with Reduce Transparency: ${r.blur.join(', ')}`] : []),
+            ...(m.noBlur && r.blur.length ? [`blur in ${mode} mode: ${r.blur.join(', ')}`] : []),
+            ...(r.blur.length > 4 ? [`${r.blur.length} glass surfaces at once (Lightwright: at most 4): ${r.blur.join(', ')}`] : []),
             ...(r.motion && (r.motion.running.length || Object.values(r.motion.transitions).some((d) => d !== '0s')) ? [`motion: ${JSON.stringify(r.motion)}`] : []),
             ...(r.axe ?? []).flatMap((v) => v.nodes.map((n) => `axe ${v.id}: ${n}`)),
             ...r.errors.map((e) => `page error: ${e}`),
@@ -212,6 +226,30 @@ async function main() {
       failures += probs.length;
       report.toast = probs;
       console.log(`${probs.length ? 'FAIL' : 'ok  '} toast behaviour${probs.length ? '\n      ' + probs.join('\n      ') : ''}`);
+    }
+    // Stop, live: one tap turns every light off and pauses the music; Turn back on restores them.
+    {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      const probs = [];
+      await env.ok('POST', '/api/devices/main/light/power', { on: true });
+      await env.ok('POST', '/api/devices/main/light/effect', { n: 5 });
+      await page.goto(`${base}/#light`, { waitUntil: 'load' });
+      await page.waitForFunction(() => document.querySelector('#view')?.innerHTML.length > 50);
+      const box = await page.locator('#stopBtn').boundingBox();
+      if (!box || box.width < 44 || box.height < 44) probs.push(`Stop is ${box?.width}x${box?.height}`);
+      await page.click('#stopBtn'); await page.waitForTimeout(600);
+      const st = await env.ok('GET', '/api/state');
+      if (st.devices.some((u) => u.light.on)) probs.push('a light stayed on after Stop');
+      const msg = await page.textContent('#toastMsg');
+      if (!/^Lights off/.test(msg)) probs.push(`toast says "${msg}"`);
+      if (await page.locator('#toastAction').isHidden()) probs.push('no Turn back on');
+      await page.click('#toastAction'); await page.waitForTimeout(600);
+      const back = (await env.ok('GET', '/api/state')).devices.find((u) => u.id === 'main');
+      if (!back.light.on || back.light.effect !== 5) probs.push(`Turn back on left main at ${JSON.stringify(back.light)}`);
+      await page.close();
+      failures += probs.length;
+      report.stop = probs;
+      console.log(`${probs.length ? 'FAIL' : 'ok  '} Stop and Turn back on${probs.length ? '\n      ' + probs.join('\n      ') : ''}`);
     }
   } finally {
     await browser.close();

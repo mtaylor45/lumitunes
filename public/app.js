@@ -1,6 +1,7 @@
 // Lumitunes web UI — no build step, plain ES modules. Entry point: the only module that touches the DOM at load time.
 import { $, fmt, S, setState, ui, token, initToken, player, livePos, pct, route, errorToastId, clearErrorToast } from './js/core.js';
-import { actions, forms, render, renderView, closeSheet, openSheet, trapFocus, syncMiniHeight } from './js/render.js';
+import { actions, forms, render, renderView, renderSheet, closeSheet, openSheet, trapFocus, syncMiniHeight, BESIDE_QUERY } from './js/render.js';
+import { icon } from './js/icons.js';
 import './js/views/home.js';
 import './js/views/light.js';
 import { loadLibrary, handleInput as musicInput, handleChange as musicChange } from './js/views/music.js';
@@ -26,12 +27,12 @@ function connect() {
   ws.onclose = () => { setConn(false); showOffline(true); setOnline(false); setTimeout(connect, 1500); };
 }
 
-// The connection dot: filled green when connected, a hollow red ring when not, so it never relies on colour alone.
+// Connection status: a word and an icon, shown only while reconnecting (Lightwright: show only what the app
+// knows, never colour alone). When connected there is nothing to report, so nothing shows.
 function setConn(on) {
   const c = $('#conn');
-  c.className = on ? 'conn on' : 'conn';
-  c.title = on ? 'Connected' : 'Reconnecting…';
-  c.setAttribute('aria-label', on ? 'Connected' : 'Reconnecting');
+  c.hidden = on;
+  c.innerHTML = on ? '' : `${icon('offline')}<span>Reconnecting</span>`;
 }
 
 // The banner appears only after 3 seconds offline, so a quick reconnect does not flash it. One timer per outage:
@@ -44,7 +45,9 @@ function showOffline(off) {
   offlineT = setTimeout(() => { offlineT = null; placeBanner(); note.hidden = false; }, 3000);
 }
 // The banner sticks just under the topbar; its offset is the measured topbar height, not a constant.
-function placeBanner() { document.documentElement.style.setProperty('--top-h', `${$('.topbar').offsetHeight}px`); }
+function placeBanner() { document.documentElement.style.setProperty('--top-h', `${$('.toolbar').offsetHeight}px`); }
+// Crossing 1200px moves an open panel between modal (over a scrim) and beside the page.
+if (typeof matchMedia === 'function') matchMedia(BESIDE_QUERY).addEventListener?.('change', () => { if (ui.sheet) renderSheet(); });
 window.addEventListener('resize', () => { placeBanner(); syncMiniHeight(); });
 
 // Views read ui.online to disable the controls that need the server. Re-render only when it changes.
@@ -62,7 +65,7 @@ setInterval(() => {
   if (p.status !== 'playing' || ui.interacting) return;
   const pos = livePos();
   const seek = $('[data-live="seek"]');
-  if (seek) { seek.value = Math.floor(pos); seek.style.setProperty('--p', `${pct(pos, p.duration)}%`); }
+  if (seek) { seek.value = Math.floor(pos); seek.style.setProperty('--v', `${pct(pos, p.duration)}%`); }
   const t = $('[data-live="pos"]'); if (t) t.textContent = fmt(pos);
   const b = $('[data-live="minibar"]'); if (b) b.style.width = `${pct(pos, p.duration)}%`;
 }, 500);
@@ -90,7 +93,9 @@ document.addEventListener('pointerdown', (ev) => { if (ev.target.matches?.('inpu
 document.addEventListener('pointerup', () => { if (ui.interacting) setTimeout(() => { ui.interacting = false; }, 300); });
 document.addEventListener('input', (ev) => {
   const el = ev.target;
-  if (el.type === 'range') el.style.setProperty('--p', `${pct(el.value, el.max)}%`);
+  if (el.type === 'range' && !el.classList.contains('slider')) el.style.setProperty('--v', `${pct(el.value, el.max)}%`);
+  const out = el.dataset?.out && document.getElementById(el.dataset.out); // sliders show their number
+  if (out) out.textContent = el.dataset.unit === 's' ? fmt(el.value) : `${Math.round(pct(el.value, el.max))}%`;
   musicInput(el);
   routinesInput(el);
   settingsInput(el);

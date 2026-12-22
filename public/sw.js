@@ -1,7 +1,7 @@
 // App-shell cache: the UI opens offline/instantly; API and media always go to the network.
-const CACHE = 'lumitunes-v5';
+const CACHE = 'lumitunes-v6';
 const SHELL = [
-  '/', '/app.css', '/app.js', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png',
+  '/', '/lightwright.css', '/lightwright-ui.js', '/app.css', '/app.js', '/icons/sprite.svg', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png',
   '/js/core.js', '/js/icons.js', '/js/render.js',
   '/js/target.js',
   '/js/views/home.js', '/js/views/light.js', '/js/views/music.js', '/js/views/routines.js', '/js/views/settings.js', '/js/views/devices.js', '/js/views/ma.js', '/js/views/ma-music.js', '/js/views/about.js',
