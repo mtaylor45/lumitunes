@@ -60,12 +60,16 @@ async function mockFor(t, opts = {}) {
   return m;
 }
 
-/** A client with fast defaults, recording every status (with arrival time `_t`), ready payload and event. */
+/**
+ * A client with fast defaults, recording every status, ready payload and event. Each status carries `_t` (wall clock,
+ * to compare with `nextRetryAt`) and `_m` (monotonic, for measuring gaps: timers run on a monotonic clock, and the
+ * wall clock can be adjusted on a CI machine while a test runs).
+ */
 function mk(t, { backoff, timeouts, ...opts } = {}) {
   const { MaClient } = mod();
   const c = new MaClient({ backoff: { ...FAST_BACKOFF, ...backoff }, timeouts: { ...FAST_TIMEOUTS, ...timeouts }, ...opts });
   const h = { c, statuses: [], events: [], ready: [] };
-  c.on('status', (s) => { h.statuses.push({ ...s, _t: Date.now() }); observe('status', s); });
+  c.on('status', (s) => { h.statuses.push({ ...s, _t: Date.now(), _m: performance.now() }); observe('status', s); });
   c.on('ready', (i) => { h.ready.push(i); observe('ready', i); });
   c.on('event', (e) => { h.events.push(e); observe('event', e); });
   t.after(async () => { observe('final status', c.status); await c.stop().catch(() => {}); });
@@ -680,8 +684,9 @@ test('A5 real sockets: mock stop() then restart() on the same port; spacing foll
     assert.ok(ahead <= want + 1 && ahead >= want - 5, `retry ${n}: nextRetryAt is ${ahead} ms ahead, want ${want}`);
     assert.ok(next, `retry ${n}: followed by connecting`);
     assert.equal(next.state, 'connecting');
-    const gap = next._t - s._t;
-    // A timer never fires early (1 ms rounding allowed); the upper bound is loose for loaded CI.
+    const gap = next._m - s._m;
+    // A timer never fires early (1 ms rounding allowed), measured on the monotonic clock; the upper bound is loose for
+    // loaded CI.
     assert.ok(gap >= want - 2 && gap <= want + 250, `retry ${n}: gap ${gap} ms, want ${want}`);
   });
   assert.ok(Math.abs(delayFor(retries.length, 1, backoff) - backoff.maxMs * 1.2) < 1e-6, 'the cap was reached');
